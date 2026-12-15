@@ -10,7 +10,7 @@ Central de apps pessoal — Finanças, Saúde, Tarefas, Hábitos e Notas num lug
 | **MCP** | `https://nowfmmjqjgflqsjfxwtu.supabase.co/functions/v1/mcp/<seu-token>` (gere o token no app → Claude) |
 
 ## Como funciona
-- **Senha de acesso** → depois **login/cadastro** → **confirmação do e-mail por código** (quando o envio de e-mail está ligado). Cada usuário só vê os próprios dados (RLS), e quem não confirmou o e-mail não lê nem grava nada.
+- **Senha de acesso** → depois **login/cadastro** → **confirmação da conta pelo Google** (a pessoa entra com o Google do mesmo e-mail; ninguém cria conta com o e-mail de outra pessoa). Cada usuário só vê os próprios dados (RLS), e quem não confirmou não lê nem grava nada. “Esqueci minha senha” também passa pelo Google.
 - **Regras de Finanças**: [docs/REGRAS-FINANCAS.md](docs/REGRAS-FINANCAS.md). Testes: `npm test`.
 - **Dois visuais, um banco**: o APK tem visual de "celular dentro do celular"; o site tem barra lateral (iPad/PC) e abas (celular).
 - **Atualização obrigatória**: o app consulta `version.json` a cada minuto. Se houver versão nova, aparece um aviso que não fecha até atualizar.
@@ -22,8 +22,8 @@ Central de apps pessoal — Finanças, Saúde, Tarefas, Hábitos e Notas num lug
 
 ## Chaves e segredos
 Nenhuma chave fica no código. Tudo está em **GitHub → Settings → Secrets and variables → Actions** (depois de salvo, ninguém consegue ver o valor):
-`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SUPABASE_ACCESS_TOKEN`, `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD` e `BREVO_API_KEY` (envio dos códigos por e-mail).
-O deploy copia `BREVO_API_KEY` para os segredos das funções do Supabase. Para testar o envio: Actions → **Teste de e-mail** → Run workflow.
+`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SUPABASE_ACCESS_TOKEN`, `ANDROID_KEYSTORE_B64` e `ANDROID_KEYSTORE_PASSWORD`.
+O login do Google é o projeto “Orbita” no Google Cloud da conta Nebulord (cliente OAuth “Orbita Web”); o ID do cliente fica só no segredo `GOOGLE_CLIENT_ID` das funções do Supabase.
 
 ## Estrutura
 ```

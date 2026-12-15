@@ -342,3 +342,4 @@ label.need { color: var(--neg); }
 .stats-row.three .stat-value { font-size: clamp(12.5px, 3.7vw, 15px); white-space: nowrap; letter-spacing: -.2px; }
 .seg.tabs button { min-width: 0; }
 .ok-box { background: rgba(52,211,153,.12); color: var(--pos); border: 1px solid rgba(52,211,153,.25); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
+.google-btn{display:flex;align-items:center;justify-content:center;gap:4px}

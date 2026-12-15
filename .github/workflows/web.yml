@@ -3,7 +3,7 @@ name: Site (PWA)
 on:
   push:
     branches: [main]
-    paths: ['src/**', 'public/**', 'index.html', 'vite.config.ts', 'package*.json', 'versions.json', '.github/workflows/web.yml']
+    paths: ['src/**', 'public/**', 'index.html', 'verificar.html', 'vite.config.ts', 'package*.json', 'versions.json', '.github/workflows/web.yml']
   workflow_run:
     workflows: ['APK Android']
     types: [completed]

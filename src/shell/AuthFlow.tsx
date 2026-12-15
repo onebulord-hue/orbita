@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { callFunction, supabase } from '../lib/supabase'
+import { openVerifyPage } from '../lib/google'
+import { GoogleG } from './VerifyGate'
 
 const CODE_KEY = 'orbita.access'
 
@@ -18,9 +20,7 @@ export function AuthFlow() {
   const [code, setCode] = useState(() => localStorage.getItem(CODE_KEY) || '')
   const [granted, setGranted] = useState(() => !!localStorage.getItem(CODE_KEY))
   const [mode, setMode] = useState<'login' | 'signup' | 'reset'>('login')
-  const [resetStep, setResetStep] = useState<1 | 2>(1)
-  const [code2, setCode2] = useState('')
-  const [info, setInfo] = useState('')
+  const [opened, setOpened] = useState(false)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [name, setName] = useState('')
@@ -60,29 +60,18 @@ export function AuthFlow() {
     return (
       <div className="auth">
         <form className="auth-card" onSubmit={run(async () => {
-          if (resetStep === 1) {
-            const r = await callFunction('verify', { action: 'reset_send', access, email })
-            setInfo(`Se ${r.email} tiver conta, chegou um código de 6 dígitos. Olhe também o spam.`)
-            setResetStep(2)
-          } else {
-            await callFunction('verify', { action: 'reset', access, email, code: code2, password })
-            const { error } = await supabase.auth.signInWithPassword({ email, password })
-            if (error) throw new Error(error.message)
-          }
+          const { nonce } = await callFunction('verify', { action: 'reset_start', access, email })
+          await openVerifyPage(nonce)
+          setOpened(true)
         })}>
           <Logo />
           <h3 className="center">Esqueci minha senha</h3>
-          <label>E-mail da conta<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} disabled={resetStep === 2} required /></label>
-          {resetStep === 2 && (
-            <>
-              {info && <p className="small center">{info}</p>}
-              <label>Código do e-mail<input className="code-input" inputMode="numeric" autoComplete="one-time-code" value={code2} onChange={(e) => setCode2(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="000000" required /></label>
-              <label>Nova senha<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={6} autoComplete="new-password" required /></label>
-            </>
-          )}
+          <p className="muted small center">Entre com o Google do mesmo e-mail da sua conta e escolha uma senha nova.</p>
+          <label>E-mail da conta<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
+          {opened && <p className="small center">Abrimos a página do Google. Depois de trocar a senha lá, volte e entre com a senha nova.</p>}
           {err && <div className="error">{err}</div>}
-          <button className="btn primary block" disabled={busy}>{busy ? 'Aguarde…' : resetStep === 1 ? 'Enviar código' : 'Trocar senha e entrar'}</button>
-          <button type="button" className="link small center" onClick={() => { setMode('login'); setResetStep(1); setErr('') }}>Voltar</button>
+          <button className="btn primary block google-btn" disabled={busy}><GoogleG /> {busy ? 'Abrindo…' : 'Continuar com o Google'}</button>
+          <button type="button" className="link small center" onClick={() => { setMode('login'); setOpened(false); setErr('') }}>Voltar para entrar</button>
         </form>
       </div>
     )
@@ -110,7 +99,7 @@ export function AuthFlow() {
         {err && <div className="error">{err}</div>}
         <button className="btn primary block" disabled={busy}>{busy ? 'Aguarde…' : mode === 'login' ? 'Entrar' : 'Criar conta'}</button>
         {mode === 'login' && <button type="button" className="link small center" onClick={() => { setMode('reset'); setErr('') }}>Esqueci minha senha</button>}
-        {mode === 'signup' && <p className="muted small center">Depois de criar, você confirma a conta com um código enviado para o seu e-mail.</p>}
+        {mode === 'signup' && <p className="muted small center">Use um e-mail do Google (Gmail): depois de criar, você confirma a conta entrando com o Google.</p>}
         <button type="button" className="link small center" onClick={() => { localStorage.removeItem(CODE_KEY); setGranted(false); setCode('') }}>Trocar senha de acesso</button>
       </form>
     </div>

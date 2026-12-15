@@ -20,7 +20,10 @@
 - Apps `subscriptions` e `fixed`: kind `item` {category, cycle mensal|anual, day, month, card_id | account_id, active, skipped: ['YYYY-MM']}. Pagar cria um `expense` em finance com {recurring_app, recurring_id, ref_month}; situação do mês em `recurringState`.
 - Ferramentas MCP de finanças: `supabase/functions/mcp/finance.ts`. Erro `Ask` vira "PERGUNTE AO USUÁRIO…" para o Claude perguntar em vez de inventar.
 
-## Confirmação de conta
-- Tabelas `email_verifications` (quem confirmou) e `email_codes` (hash do código, 15 min, 5 tentativas, 1 envio/min, 5/hora). Função `verify` (status/send/check com login; reset_send/reset com a senha de acesso).
-- Envio: Brevo. A chave só existe no segredo `BREVO_API_KEY` do GitHub; o workflow Supabase copia para os segredos das funções. Remetente = o verificado na conta Brevo (ou `MAIL_FROM`). Teste: workflow "Teste de e-mail". Liga com `select public.set_verification_required(true)` (SQL, service role).
-- Conta nunca confirmada pode ser retomada por quem se cadastra de novo com o mesmo e-mail (função `access`), mas só entra de fato quem confirmar o código.
+## Confirmação de conta (pelo Google)
+- Prova que o e-mail é da pessoa: ela entra com o Google do mesmo e-mail. Função `verify`: `status`/`google_start` (com login), `reset_start` (senha de acesso), `nonce_info`/`reset_finish` (página), e POST de formulário do Google (modo redirecionar) que confere o token (jose + chaves do Google, audience = `GOOGLE_CLIENT_ID`, nonce, `email_verified`, e-mail igual ao da conta) e volta para `verificar.html`.
+- Tabelas: `email_verifications` (quem confirmou) e `google_nonces` (uso único, 15 min, `return_url`, `proven_at` para troca de senha).
+- Página `verificar.html` + `src/verificar.ts` (entrada extra do Vite só no site). APK abre o site no navegador (`src/lib/google.ts`).
+- Google Cloud: projeto "Orbita" (conta Nebulord), cliente "Orbita Web": origens github.io e localhost:4173/4174; redirecionamento `https://nowfmmjqjgflqsjfxwtu.supabase.co/functions/v1/verify`. App publicado (produção), só escopos básicos. Política de privacidade: `public/privacidade.html`.
+- Liga/desliga: `select public.set_verification_required(true|false)` (SQL, service role).
+- Conta nunca confirmada pode ser retomada por quem se cadastra de novo com o mesmo e-mail (função `access`), mas só entra de fato quem confirmar pelo Google.
