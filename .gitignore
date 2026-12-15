@@ -27,3 +27,5 @@ dist-apk
 *.jks
 *.keystore
 secrets.env
+.env
+.env.*

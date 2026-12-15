@@ -1,0 +1,20 @@
+# Teste do envio de e-mail: manda um e-mail do remetente do Brevo para ele mesmo.
+# Rode em Actions → "Teste de e-mail" → Run workflow. A chave nunca aparece no log.
+name: Teste de e-mail
+on: workflow_dispatch
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+    steps:
+      - name: Enviar teste
+        run: |
+          if [ -z "$BREVO_API_KEY" ]; then echo "Falta o segredo BREVO_API_KEY no repositório."; exit 1; fi
+          FROM=$(curl -s https://api.brevo.com/v3/senders -H "api-key: $BREVO_API_KEY" | jq -r '[.senders[]? | select(.active)][0].email // empty')
+          if [ -z "$FROM" ]; then echo "A chave não funcionou ou a conta Brevo não tem remetente verificado."; exit 1; fi
+          echo "::add-mask::$FROM"
+          BODY=$(jq -n --arg f "$FROM" '{sender:{name:"Órbita",email:$f},to:[{email:$f}],subject:"Teste do Órbita: o envio de códigos funciona",textContent:"Se você recebeu isto, o Órbita já consegue mandar os códigos de confirmação."}')
+          CODE=$(curl -s -o resp.json -w '%{http_code}' https://api.brevo.com/v3/smtp/email -H "api-key: $BREVO_API_KEY" -H 'content-type: application/json' -d "$BODY")
+          echo "Resposta do Brevo: HTTP $CODE"; jq -r '.message // empty' resp.json
+          [ "$CODE" = "201" ]

@@ -20,9 +20,10 @@ Central de apps pessoal — Finanças, Saúde, Tarefas, Hábitos e Notas num lug
 - **APK**: aumente `apk` em `versions.json` e dê push → o Actions gera o APK assinado, cria a Release e quem usa o app recebe o aviso.
 - **Banco / MCP**: arquivos em `supabase/` → o Actions aplica migrations e publica as funções.
 
-## Ligar a confirmação de e-mail
-No app, na conta do dono: **Ajustes → Confirmação de conta por e-mail** → colar a chave da API do Brevo → enviar teste → ligar.
-A partir daí, todo mundo (inclusive contas antigas) precisa confirmar o código para usar o app e o Claude.
+## Chaves e segredos
+Nenhuma chave fica no código. Tudo está em **GitHub → Settings → Secrets and variables → Actions** (depois de salvo, ninguém consegue ver o valor):
+`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SUPABASE_ACCESS_TOKEN`, `ANDROID_KEYSTORE_B64`, `ANDROID_KEYSTORE_PASSWORD` e `BREVO_API_KEY` (envio dos códigos por e-mail).
+O deploy copia `BREVO_API_KEY` para os segredos das funções do Supabase. Para testar o envio: Actions → **Teste de e-mail** → Run workflow.
 
 ## Estrutura
 ```

@@ -3,7 +3,7 @@ name: Site (PWA)
 on:
   push:
     branches: [main]
-    paths: ['src/**', 'public/**', 'index.html', 'vite.config.ts', 'package*.json', 'versions.json', '.env', '.github/workflows/web.yml']
+    paths: ['src/**', 'public/**', 'index.html', 'vite.config.ts', 'package*.json', 'versions.json', '.github/workflows/web.yml']
   workflow_run:
     workflows: ['APK Android']
     types: [completed]
@@ -24,6 +24,9 @@ jobs:
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: npm run build
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
       - name: version.json (versão web + última versão do APK publicada)
         env: { GH_TOKEN: '${{ github.token }}' }
         run: |
