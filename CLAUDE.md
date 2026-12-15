@@ -22,5 +22,5 @@
 
 ## Confirmação de conta
 - Tabelas `email_verifications` (quem confirmou) e `email_codes` (hash do código, 15 min, 5 tentativas, 1 envio/min, 5/hora). Função `verify` (status/send/check com login; reset_send/reset com a senha de acesso).
-- Liga com `ops.settings.require_email_verification = true` (só depois de configurar `BREVO_API_KEY`/`RESEND_API_KEY` + `MAIL_FROM` nos segredos das funções). RLS de `entries`/`mcp_tokens`, `create_mcp_token` e o MCP checam `is_verified()`.
+- Envio: chave do Brevo colada pelo dono do app em Ajustes (painel `MailAdmin`, só para `ops.settings.admin_user_id`), guardada em `public.app_secrets` (sem policies; só service role). Segredos de função `BREVO_API_KEY`/`RESEND_API_KEY` + `MAIL_FROM` têm prioridade se existirem. O mesmo painel testa o envio e liga `ops.settings.require_email_verification`. RLS de `entries`/`mcp_tokens`, `create_mcp_token` e o MCP checam `is_verified()`.
 - Conta nunca confirmada pode ser retomada por quem se cadastra de novo com o mesmo e-mail (função `access`), mas só entra de fato quem confirmar o código.

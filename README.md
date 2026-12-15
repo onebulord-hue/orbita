@@ -21,8 +21,7 @@ Central de apps pessoal — Finanças, Saúde, Tarefas, Hábitos e Notas num lug
 - **Banco / MCP**: arquivos em `supabase/` → o Actions aplica migrations e publica as funções.
 
 ## Ligar a confirmação de e-mail
-1. Segredos da função (Supabase → Edge Functions → Secrets): `BREVO_API_KEY` (ou `RESEND_API_KEY`) e `MAIL_FROM` (remetente verificado no provedor).
-2. No banco: `update ops.settings set value = 'true' where key = 'require_email_verification';`
+No app, na conta do dono: **Ajustes → Confirmação de conta por e-mail** → colar a chave da API do Brevo → enviar teste → ligar.
 A partir daí, todo mundo (inclusive contas antigas) precisa confirmar o código para usar o app e o Claude.
 
 ## Estrutura
