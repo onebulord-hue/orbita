@@ -1,0 +1,7 @@
+project_id = "orbita"
+
+[functions.mcp]
+verify_jwt = false
+
+[functions.access]
+verify_jwt = false

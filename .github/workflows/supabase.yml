@@ -1,0 +1,17 @@
+# Atualiza banco (migrations) e o servidor MCP / funções no Supabase.
+name: Supabase (banco + MCP)
+on:
+  push:
+    branches: [main]
+    paths: ['supabase/**', 'scripts/migrate.py']
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_REF: nowfmmjqjgflqsjfxwtu
+    steps:
+      - uses: actions/checkout@v4
+      - run: python scripts/migrate.py
+      - run: npx -y supabase@latest functions deploy --remote=$SUPABASE_PROJECT_REF --use-api --yes

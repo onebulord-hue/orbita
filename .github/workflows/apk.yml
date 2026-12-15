@@ -1,0 +1,45 @@
+# Gera o APK assinado e publica como Release sempre que a versão "apk" de versions.json muda.
+name: APK Android
+on:
+  push:
+    branches: [main]
+    paths: ['versions.json']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          V=$(jq -r .apk versions.json); echo "version=$V" >> $GITHUB_OUTPUT
+          if gh release view "apk-v$V" --repo ${{ github.repository }} >/dev/null 2>&1; then echo "exists=1" >> $GITHUB_OUTPUT; fi
+      - if: steps.v.outputs.exists != '1'
+        uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - if: steps.v.outputs.exists != '1'
+        uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - if: steps.v.outputs.exists != '1'
+        name: Build
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ORBITA_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ORBITA_KEY_ALIAS: orbita
+        run: |
+          npm ci
+          VITE_TARGET=apk npx vite build
+          npx cap sync android
+          echo "$KEYSTORE_B64" | base64 -d > $RUNNER_TEMP/release.jks
+          export ORBITA_KEYSTORE=$RUNNER_TEMP/release.jks
+          cd android && chmod +x gradlew && ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk $GITHUB_WORKSPACE/orbita.apk
+      - if: steps.v.outputs.exists != '1'
+        name: Release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          V=${{ steps.v.outputs.version }}
+          gh release create "apk-v$V" orbita.apk --repo ${{ github.repository }} --title "Órbita Android $V" --notes "Baixe o orbita.apk e instale. Atualizações futuras aparecem dentro do app."

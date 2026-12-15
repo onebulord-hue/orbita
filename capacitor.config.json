@@ -1,0 +1,6 @@
+{
+  "appId": "com.nebulord.orbita",
+  "appName": "Órbita",
+  "webDir": "dist",
+  "android": { "backgroundColor": "#0b0d17" }
+}
