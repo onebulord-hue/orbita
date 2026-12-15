@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { accountBalance, monthOf, monthSummary, type Row } from '../../supabase/functions/_shared/money.ts'
+import { monthOf, monthSummary, overview, pendings, type Row } from '../../supabase/functions/_shared/money.ts'
 import { healthToday, WATER_GOAL } from '../apps/Health'
 import { useEntries } from '../lib/entries'
 import { brl, num } from '../lib/format'
@@ -9,8 +9,12 @@ export function Widgets({ onOpen, wide }: { onOpen: (id: string) => void; wide?:
   const hea = useEntries('health')
   const tasks = useEntries('tasks')
   const t = useMemo(() => monthSummary(fin.items as unknown as Row[], monthOf(new Date().toISOString())), [fin.items])
+  const subs = useEntries('subscriptions')
+  const fixed = useEntries('fixed')
   const accts = fin.items.filter((e) => e.kind === 'account')
-  const inAccounts = useMemo(() => accts.reduce((s, a) => s + accountBalance(fin.items as unknown as Row[], a as unknown as Row), 0), [fin.items])
+  const rec = useMemo(() => [...subs.items, ...fixed.items].filter((e) => e.kind === 'item') as unknown as Row[], [subs.items, fixed.items])
+  const inAccounts = useMemo(() => overview(fin.items as unknown as Row[], rec).inAccounts, [fin.items, rec])
+  const pend = useMemo(() => pendings(fin.items as unknown as Row[], rec).length, [fin.items, rec])
   const h = useMemo(() => healthToday(hea.items), [hea.items])
   const pending = tasks.items.filter((x) => !x.done)
 
@@ -20,6 +24,7 @@ export function Widgets({ onOpen, wide }: { onOpen: (id: string) => void; wide?:
         <span className="w-title">💰 {accts.length ? 'Dinheiro nas contas' : 'Saldo do mês'}</span>
         <span className={`w-big ${(accts.length ? inAccounts : t.balance) < 0 ? 'neg' : ''}`}>{brl(accts.length ? inAccounts : t.balance)}</span>
         <span className="w-sub"><span className="pos">↑ {brl(t.income)}</span> <span className="neg">↓ {brl(t.expense)}</span></span>
+        {pend > 0 && <span className="w-alert">🔔 {pend} pendência{pend === 1 ? '' : 's'}</span>}
       </button>
       <button className="widget w-health" onClick={() => onOpen('health')}>
         <span className="w-title">💧 Água hoje</span>

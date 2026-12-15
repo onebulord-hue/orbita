@@ -17,7 +17,10 @@ function Logo() {
 export function AuthFlow() {
   const [code, setCode] = useState(() => localStorage.getItem(CODE_KEY) || '')
   const [granted, setGranted] = useState(() => !!localStorage.getItem(CODE_KEY))
-  const [mode, setMode] = useState<'login' | 'signup'>('login')
+  const [mode, setMode] = useState<'login' | 'signup' | 'reset'>('login')
+  const [resetStep, setResetStep] = useState<1 | 2>(1)
+  const [code2, setCode2] = useState('')
+  const [info, setInfo] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [name, setName] = useState('')
@@ -52,6 +55,39 @@ export function AuthFlow() {
     )
   }
 
+  if (mode === 'reset') {
+    const access = localStorage.getItem(CODE_KEY)
+    return (
+      <div className="auth">
+        <form className="auth-card" onSubmit={run(async () => {
+          if (resetStep === 1) {
+            const r = await callFunction('verify', { action: 'reset_send', access, email })
+            setInfo(`Se ${r.email} tiver conta, chegou um código de 6 dígitos. Olhe também o spam.`)
+            setResetStep(2)
+          } else {
+            await callFunction('verify', { action: 'reset', access, email, code: code2, password })
+            const { error } = await supabase.auth.signInWithPassword({ email, password })
+            if (error) throw new Error(error.message)
+          }
+        })}>
+          <Logo />
+          <h3 className="center">Esqueci minha senha</h3>
+          <label>E-mail da conta<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} disabled={resetStep === 2} required /></label>
+          {resetStep === 2 && (
+            <>
+              {info && <p className="small center">{info}</p>}
+              <label>Código do e-mail<input className="code-input" inputMode="numeric" autoComplete="one-time-code" value={code2} onChange={(e) => setCode2(e.target.value.replace(/\D/g, '').slice(0, 6))} placeholder="000000" required /></label>
+              <label>Nova senha<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={6} autoComplete="new-password" required /></label>
+            </>
+          )}
+          {err && <div className="error">{err}</div>}
+          <button className="btn primary block" disabled={busy}>{busy ? 'Aguarde…' : resetStep === 1 ? 'Enviar código' : 'Trocar senha e entrar'}</button>
+          <button type="button" className="link small center" onClick={() => { setMode('login'); setResetStep(1); setErr('') }}>Voltar</button>
+        </form>
+      </div>
+    )
+  }
+
   return (
     <div className="auth">
       <form className="auth-card" onSubmit={run(async () => {
@@ -73,6 +109,8 @@ export function AuthFlow() {
         <label>Senha<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={6} autoComplete={mode === 'login' ? 'current-password' : 'new-password'} required /></label>
         {err && <div className="error">{err}</div>}
         <button className="btn primary block" disabled={busy}>{busy ? 'Aguarde…' : mode === 'login' ? 'Entrar' : 'Criar conta'}</button>
+        {mode === 'login' && <button type="button" className="link small center" onClick={() => { setMode('reset'); setErr('') }}>Esqueci minha senha</button>}
+        {mode === 'signup' && <p className="muted small center">Depois de criar, você confirma a conta com um código enviado para o seu e-mail.</p>}
         <button type="button" className="link small center" onClick={() => { localStorage.removeItem(CODE_KEY); setGranted(false); setCode('') }}>Trocar senha de acesso</button>
       </form>
     </div>

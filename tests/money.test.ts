@@ -1,0 +1,118 @@
+import * as M from '../supabase/functions/_shared/money.ts'
+import assert from 'node:assert/strict'
+let ok = 0
+const t = (name: string, fn: () => void) => { try { fn(); ok++ } catch (e) { console.log('FALHOU:', name, '\n ', (e as Error).message) } }
+const iso = (d: string, h = 12) => new Date(`${d}T${String(h).padStart(2,'0')}:00:00-03:00`).toISOString()
+const acc = (id: string, initial = 0, bank = 'Nubank') => ({ id, kind: 'account', title: id, amount: null, data: { bank, initial }, occurred_at: iso('2026-01-01') })
+const card = { id: 'cc', kind: 'card', title: 'Cartão Nubank', amount: null, data: { closing_day: 3, due_day: 10, limit: 1000 }, occurred_at: iso('2026-01-01') } as M.Card
+const card2 = { id: 'cc2', kind: 'card', title: 'Cartão Inter', amount: null, data: { closing_day: 28, due_day: 5, limit: 0 }, occurred_at: iso('2026-01-01') } as M.Card
+let seq = 0
+const row = (kind: string, amount: number, data: any, day = '2026-12-10') => ({ id: 'r' + ++seq, kind, title: kind, amount, data, occurred_at: iso(day) })
+const TODAY = '2026-12-15'
+
+t('transferência não conta como entrada nem gasto', () => {
+  const rows = [acc('A', 1000), acc('B', 0), row('transfer', 300, { from_account_id: 'A', to_account_id: 'B' })]
+  const s = M.monthSummary(rows as any, '2026-12')
+  assert.equal(s.income, 0); assert.equal(s.expense, 0); assert.equal(s.transfers, 300)
+  assert.equal(M.accountBalance(rows as any, rows[0] as any), 700)
+  assert.equal(M.accountBalance(rows as any, rows[1] as any), 300)
+})
+t('fechamento: compra no dia do fechamento vai para a próxima fatura', () => {
+  assert.equal(M.invoiceFor(iso('2026-12-02'), card), '2026-12')
+  assert.equal(M.invoiceFor(iso('2026-12-03'), card), '2027-01')
+  assert.equal(M.invoiceFor(iso('2026-12-27'), card2), '2027-01')
+  assert.equal(M.invoiceFor(iso('2026-12-28'), card2), '2027-02')
+})
+t('compra no cartão grava a fatura na hora e não muda se trocar o fechamento', () => {
+  const rows: any[] = [acc('A', 500), card]
+  const r = M.draftToRow({ kind: 'expense', amount: 100, title: 'Mercado', category: 'Mercado', card_id: 'cc', installments: 1, counterpart: 'Atacadão', day: '2026-12-05', period: 'tarde' }, rows)
+  assert.equal(r.data.invoice, '2027-01')
+  const moved = { ...card, data: { ...card.data, closing_day: 10 } }
+  const invs = M.cardInvoices([...rows, { id: 'x', ...r }], moved as any, TODAY)
+  assert.equal(invs.find((i) => i.key === '2027-01')!.total, 100)
+  assert.equal(M.accountBalance([...rows, { id: 'x', ...r }], rows[0]), 500, 'compra no cartão não mexe no saldo')
+})
+t('parcelado: 1ª na fatura da compra, centavos na 1ª, uma parcela por mês no resumo', () => {
+  const p = row('expense', 100, { card_id: 'cc', installments: 3, category: 'Compras', invoice: '2026-12' }, '2026-12-01')
+  const invs = M.cardInvoices([card, p] as any, card, TODAY)
+  assert.deepEqual(invs.map((i) => [i.key, i.total]), [['2026-12', 33.34], ['2027-01', 33.33], ['2027-02', 33.33]])
+  assert.equal(M.monthSummary([p] as any, '2026-12').expense, 33.34)
+  assert.equal(M.monthSummary([p] as any, '2027-02').expense, 33.33)
+  assert.equal(M.cardUsed([card, p] as any, card), 100)
+})
+t('pagamento de fatura: tira do saldo, não é gasto; pagar a mais vira crédito', () => {
+  const p = row('expense', 200, { card_id: 'cc', installments: 1, category: 'Compras', invoice: '2026-12' }, '2026-11-20')
+  const q = row('expense', 50, { card_id: 'cc', installments: 1, category: 'Compras', invoice: '2027-01' }, '2026-12-05')
+  const pay = row('invoice_payment', 230, { card_id: 'cc', account_id: 'A', invoice: '2026-12' }, '2026-12-09')
+  const rows = [acc('A', 1000), card, p, q, pay] as any[]
+  const invs = M.cardInvoices(rows, card, TODAY)
+  const dez = invs.find((i) => i.key === '2026-12')!, jan = invs.find((i) => i.key === '2027-01')!
+  assert.equal(dez.status, 'paga'); assert.equal(jan.credit, 30); assert.equal(jan.remaining, 20)
+  assert.equal(M.accountBalance(rows, rows[0]), 770)
+  assert.equal(M.monthSummary(rows, '2026-12').expense, 50)
+})
+t('fatura vencida e fechada', () => {
+  const p = row('expense', 80, { card_id: 'cc', installments: 1, category: 'Compras', invoice: '2026-12' }, '2026-11-20')
+  assert.equal(M.cardInvoices([card, p] as any, card, '2026-12-08').find((i) => i.key === '2026-12')!.status, 'fechada')
+  assert.equal(M.cardInvoices([card, p] as any, card, TODAY).find((i) => i.key === '2026-12')!.status, 'vencida')
+})
+t('estorno: abate fatura e gasto, não é entrada', () => {
+  const p = row('expense', 100, { card_id: 'cc', installments: 1, category: 'Compras', invoice: '2027-01' }, '2026-12-05')
+  const e = row('refund', 40, { card_id: 'cc', category: 'Compras', invoice: '2027-01' }, '2026-12-08')
+  const s = M.monthSummary([p, e] as any, '2026-12')
+  assert.equal(s.income, 0); assert.equal(s.expense, 60); assert.equal(s.byCat['Compras'], 60)
+  assert.equal(M.cardInvoices([card, p, e] as any, card, TODAY).find((i) => i.key === '2027-01')!.total, 60)
+  const ea = row('refund', 10, { account_id: 'A', category: 'Compras' })
+  assert.equal(M.accountBalance([acc('A', 0), ea] as any, acc('A', 0) as any), 10)
+})
+t('campos obrigatórios', () => {
+  const miss = M.missingFields({ kind: 'expense', amount: 10, day: '2026-12-14' }, [], TODAY)
+  for (const w of ['o que foi', 'categoria', 'conta ou cartão', 'onde/para quem', 'turno']) assert.ok(miss.some((m) => m.includes(w)), w)
+  assert.deepEqual(M.missingFields({ kind: 'expense', amount: 10, title: 'x', category: 'Outros', card_id: 'cc', installments: 1, counterpart: 'Não sei', day: TODAY }, [], TODAY), [])
+  assert.ok(M.missingFields({ kind: 'expense', amount: 10, title: 'x', category: 'Outros', account_id: 'A', counterpart: 'y', day: TODAY }, [acc('A') as any], TODAY).some((m) => m.includes('como pagou')))
+  assert.deepEqual(M.missingFields({ kind: 'expense', amount: 10, title: 'x', category: 'Outros', account_id: 'W', counterpart: 'y', day: TODAY }, [acc('W', 0, 'Carteira') as any], TODAY), [], 'carteira = dinheiro')
+  assert.ok(M.missingFields({ kind: 'income', amount: 10, title: 'x', category: 'Outros', card_id: 'cc', counterpart: 'y', day: TODAY }, [], TODAY).some((m) => m.includes('cartão')))
+  assert.ok(M.missingFields({ kind: 'expense', amount: 10, title: 'x', category: 'Outros', card_id: 'cc', installments: 1, counterpart: 'y', day: '2026-12-20' }, [], TODAY).some((m) => m.includes('futuro')))
+  assert.ok(M.missingFields({ kind: 'transfer', amount: 10, from_account_id: 'A', to_account_id: 'A', day: TODAY }, [], TODAY).some((m) => m.includes('mesma')))
+})
+t('turnos e hora', () => {
+  const w = M.whenOf('2026-12-10', 'noite')
+  assert.equal(M.brt(w.iso).h, 21); assert.equal(w.period, 'noite'); assert.equal(w.time, undefined)
+  const x = M.whenOf('2026-12-10', undefined, '07:45')
+  assert.equal(M.brt(x.iso).h, 7); assert.equal(x.period, 'manha'); assert.equal(x.time, '07:45')
+  assert.equal(M.dayOf(M.whenOf('2026-12-10', 'madrugada').iso), '2026-12-10')
+})
+t('prévia: fatura fechada, limite, duplicado, não sei', () => {
+  const rows: any[] = [acc('A', 50), card, row('expense', 900, { card_id: 'cc', installments: 1, category: 'Compras', invoice: '2027-01', counterpart: 'Loja' }, '2026-12-05')]
+  const r = M.draftToRow({ kind: 'expense', amount: 200, title: 'TV', category: 'Compras', card_id: 'cc', installments: 1, counterpart: 'Não sei', day: '2026-12-01', period: 'tarde' }, rows)
+  assert.equal(r.data.invoice, '2026-12')
+  const a = M.analyze(rows, r, undefined, TODAY)
+  assert.ok(a.warnings.some((w) => w.includes('já fechou')), 'fechou')
+  assert.ok(a.warnings.some((w) => w.includes('limite')), 'limite')
+  assert.ok(a.warnings.some((w) => w.includes('Não sei')), 'nao sei')
+  const r2 = M.draftToRow({ kind: 'expense', amount: 60, title: 'x', category: 'Mercado', account_id: 'A', method: 'Pix', counterpart: 'y', day: TODAY }, rows)
+  const b = M.analyze(rows, r2, undefined, TODAY)
+  assert.ok(b.warnings.some((w) => w.includes('negativo')), 'negativo')
+  const dup = M.analyze([...rows, { id: 'd', ...r2 }], r2, undefined, TODAY)
+  assert.ok(dup.warnings.some((w) => w.includes('repetido')), 'dup')
+  const t1 = M.analyze(rows, M.draftToRow({ kind: 'transfer', amount: 10, from_account_id: 'A', to_account_id: 'A', day: TODAY }, rows), undefined, TODAY)
+  assert.ok(t1.effects.some((e) => e.includes('Não conta como entrada')))
+})
+t('pendências e orçamento', () => {
+  const rows: any[] = [acc('A', -10), card, row('expense', 300, { card_id: 'cc', installments: 1, category: 'Lazer', invoice: '2026-12', counterpart: 'Não sei' }, '2026-11-25'),
+    { id: 'b', kind: 'budget', title: null, amount: null, data: { category: 'Lazer', limit: 200 }, occurred_at: iso('2026-12-01') }]
+  const rec = [{ id: 'n', app: 'subscriptions', kind: 'item', title: 'Netflix', amount: 44.9, data: { day: 12, cycle: 'mensal', card_id: 'cc', active: true }, occurred_at: iso('2026-01-01') }]
+  const p = M.pendings(rows, rec as any, TODAY).map((x) => x.type)
+  for (const k of ['fatura', 'cobranca', 'negativo', 'quem']) assert.ok(p.includes(k as any), k)
+  assert.equal(M.budgetStatus([...rows, row('expense', 250, { account_id: 'A', category: 'Lazer' })], '2026-12')[0].level, 'estourou')
+  const sk = { ...rec[0], data: { ...rec[0].data, skipped: ['2026-12'] } }
+  assert.equal(M.recurringState(sk as any, rows, '2026-12', TODAY).state, 'nao_cobrado')
+})
+t('visão geral: livre de verdade e previsão', () => {
+  const rows: any[] = [acc('A', 1000), card, row('expense', 300, { card_id: 'cc', installments: 3, category: 'Compras', invoice: '2026-12' }, '2026-11-25')]
+  const rec = [{ id: 'f', app: 'fixed', kind: 'item', title: 'Aluguel', amount: 400, data: { day: 20, cycle: 'mensal', account_id: 'A', active: true }, occurred_at: iso('2026-01-01') }]
+  const o = M.overview(rows, rec as any, TODAY)
+  assert.equal(o.owed, 200); assert.equal(o.future, 100); assert.equal(o.free, 800)
+  assert.equal(o.forecast.end, 1000 - 100 - 400)
+})
+console.log(`${ok} testes passaram`)

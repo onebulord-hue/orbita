@@ -6,6 +6,7 @@ import { AuthFlow } from './shell/AuthFlow'
 import { PhoneShell } from './shell/PhoneShell'
 import { WideShell } from './shell/WideShell'
 import { UpdateGate } from './shell/UpdateGate'
+import { VerifyGate } from './shell/VerifyGate'
 
 export default function App() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
@@ -24,10 +25,8 @@ export default function App() {
         <div className="splash"><img src="./favicon.svg" alt="" /></div>
       ) : !session ? (
         <AuthFlow />
-      ) : TARGET === 'apk' ? (
-        <PhoneShell name={name} />
       ) : (
-        <WideShell name={name} />
+        <VerifyGate key={session.user.id}>{TARGET === 'apk' ? <PhoneShell name={name} /> : <WideShell name={name} />}</VerifyGate>
       )}
       <UpdateGate />
     </>

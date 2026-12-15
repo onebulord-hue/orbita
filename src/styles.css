@@ -284,3 +284,60 @@ select option { background: var(--bg2); }
 .stat-value small { font-weight: 500; }
 .group .card.list .row { background: none; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; margin: 0; padding: 12px 4px; }
 .group .card.list .row:last-child { border-bottom: 0; }
+
+/* ===== 1.2: regras de finanças ===== */
+.seg.tabs button { position: relative; padding: 9px 4px; font-size: 14px; }
+.seg .badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; margin-left: 5px; border-radius: 99px; background: var(--neg); color: #fff; font-size: 11px; font-weight: 800; vertical-align: 1px; }
+.seg.four button { padding: 9px 2px; font-size: 13.5px; }
+.stats-row.three { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.stats-row.three .stat-value { font-size: 14.5px; }
+.free-line { display: block; margin-top: -4px; }
+.rule-hint { font-size: 12px; color: var(--muted); text-align: left; padding: 2px 0; }
+.rule-note { margin: 0; font-size: 12.5px; color: var(--muted); background: rgba(34,211,238,.08); border: 1px solid rgba(34,211,238,.18); padding: 9px 11px; border-radius: 12px; }
+.field { display: grid; gap: 7px; }
+.field-label { font-size: 13px; color: var(--muted); font-weight: 600; }
+.field-label b { color: var(--neg); font-weight: 600; }
+.field-hint { font-size: 12px; color: #fbbf24; }
+.field.need input, .field.need .chips, .need > input, .need.big-input, input.need, .chips.need, div.need > .picker { outline: 1.5px solid var(--neg); outline-offset: 2px; border-radius: 12px; }
+label.need { color: var(--neg); }
+.chip.unknown.on { background: rgba(251,191,36,.18); border-color: #fbbf24; color: #fde68a; }
+.chips.periods .chip small { color: var(--muted); font-size: 11px; margin-left: 3px; }
+.chips.periods .chip.on small { color: var(--text); }
+.inline-field.small { font-size: 12.5px; color: var(--muted); }
+.inline-field.small input { width: auto; flex: 0 0 120px; padding: 8px 10px; }
+.preview { background: rgba(124,92,255,.1); border: 1px solid rgba(124,92,255,.28); border-radius: 14px; padding: 11px 13px; display: grid; gap: 6px; }
+.preview ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; }
+.preview ul.warns { list-style: none; padding-left: 0; color: #fde68a; }
+.warn-box { background: rgba(251,191,36,.12); color: #fde68a; padding: 10px 12px; border-radius: 12px; font-size: 13.5px; }
+.card.pend { border-color: rgba(251,113,133,.35); background: linear-gradient(180deg, rgba(251,113,133,.08), var(--card)); }
+.pend-row { border-bottom: 1px solid var(--line); }
+.pend-row:last-of-type { border-bottom: 0; }
+.pend-row .row.plain { border-bottom: 0; }
+.pend-row .row-sub { white-space: normal; }
+.pend-actions { display: flex; gap: 8px; padding: 0 6px 10px 56px; }
+.chev { color: var(--muted); font-size: 20px; }
+.card-head { display: flex; justify-content: space-between; align-items: baseline; }
+.bar-row.budget .bar > div { background: var(--pos); }
+.bar-row.budget.alerta .bar > div { background: #fbbf24; }
+.bar-row.budget.estourou .bar > div { background: var(--neg); }
+.bar-row.budget.estourou .bar-val { color: var(--neg); }
+.bar-row.budget .bar-val small { color: var(--muted); font-weight: 500; }
+.budget-input span { flex: 1; color: var(--text); font-size: 14px; }
+.budget-input input { flex: 0 0 130px; }
+.forecast .kv b:last-child { font-size: 16px; }
+.rules { display: grid; gap: 12px; }
+.move-list { display: grid; gap: 10px; }
+.move { display: grid; gap: 2px; font-size: 13px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.move:last-child { border-bottom: 0; padding-bottom: 0; }
+.move b { font-size: 14px; }
+.rule-list { margin: 0; padding-left: 18px; display: grid; gap: 7px; font-size: 13.5px; line-height: 1.45; }
+.acct-list.archived, .credit-card.archived { opacity: .55; }
+.w-alert { font-size: 12px; font-weight: 700; color: #fde68a; }
+.code-input { text-align: center; letter-spacing: 10px; font-size: 26px; font-weight: 800; }
+/* 1.2: nada estoura a largura do celular */
+.app-page { grid-template-columns: minmax(0, 1fr); }
+.stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.stats-row.three, .quick-row.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.stats-row.three .stat { padding: 9px 8px; }
+.stats-row.three .stat-value { font-size: clamp(12.5px, 3.7vw, 15px); white-space: nowrap; letter-spacing: -.2px; }
+.seg.tabs button { min-width: 0; }

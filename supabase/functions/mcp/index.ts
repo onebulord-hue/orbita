@@ -154,6 +154,8 @@ async function runTool(user_id: string, name: string, a: any): Promise<unknown> 
       return { total: data!.length, registros: data!.map(slim) }
     }
     case 'atualizar_registro': {
+      const { data: cur0 } = await db.from('entries').select('app').eq('id', a.id).eq('user_id', user_id).maybeSingle()
+      if (cur0?.app === 'finance') throw new Error('Para Finanças use editar_lancamento (aplica as regras de fatura e saldo).')
       const patch: Record<string, unknown> = {}
       if (a.titulo !== undefined) patch.title = a.titulo
       if (a.valor !== undefined) patch.amount = a.valor
@@ -173,15 +175,26 @@ async function runTool(user_id: string, name: string, a: any): Promise<unknown> 
       return { ok: true, apagados: data?.length || 0 }
     }
     case 'registro_livre':
+      if (['finance', 'subscriptions', 'fixed'].includes(a.app)) throw new Error('Para Finanças, Assinaturas e Gastos fixos use as ferramentas próprias (registrar_transacao, cadastrar_recorrente…).')
       return { ok: true, registro: await insert(user_id, { app: a.app, kind: a.tipo, title: a.titulo ?? null, amount: a.valor ?? null, data: a.dados || {}, occurred_at: when(a.data) }) }
   }
   throw new Error(`ferramenta desconhecida: ${name}`)
 }
 
 const INSTRUCTIONS = `Órbita é a central de apps pessoal do usuário (Finanças com contas/cartões/faturas, Assinaturas, Gastos fixos, Saúde, Tarefas, Hábitos, Notas).
-Antes de registrar gastos, chame listar_contas_e_cartoes para usar os nomes certos de contas e cartões; sempre registre de onde saiu o dinheiro (conta ou cartão) quando o usuário disser.
-Use as ferramentas para registrar e consultar dados quando o usuário falar de gastos, ganhos, água, peso, sono, humor, treinos, tarefas, hábitos ou anotações.
-Valores em reais. Fuso horário: America/Sao_Paulo. Depois de registrar, confirme em uma frase curta o que foi salvo.`
+
+REGRAS DE FINANÇAS (o servidor aplica; siga-as na conversa):
+1. Todas as informações são obrigatórias. Antes de registrar, garanta: valor, o que foi, categoria, conta ou cartão, forma (se conta) ou parcelas (se cartão), quem/onde, dia e turno. Se faltar algo, PERGUNTE ao usuário em uma única mensagem curta. Não invente. "Não sei" é resposta válida para quem/onde (vira pendência).
+2. Se o usuário está contando algo que acabou de acontecer: data "hoje" e turno "agora". Se foi antes: pergunte o dia e o turno (madrugada, manhã, tarde, noite) ou a hora, se ele não disse.
+3. Chame listar_contas_e_cartoes para saber os nomes. Se ele disser só o banco (ex.: "Nubank") e existir conta E cartão desse banco, pergunte se foi no crédito ou na conta.
+4. Dinheiro entre contas do próprio usuário é transferir_entre_contas: NÃO é entrada nem gasto. Pagar fatura é pagar_fatura: NÃO é gasto. Dinheiro de compra que voltou é estorno.
+5. Compra no cartão entra na hora na fatura certa; o servidor calcula. Não pergunte a fatura.
+6. Se o servidor disser "PERGUNTE AO USUÁRIO", faça exatamente isso e só tente de novo com a resposta. Se disser que parece repetido, confirme com o usuário antes de repetir com confirmar_repetido=true.
+7. Depois de salvar, responda em 1 ou 2 frases com o essencial dos "efeitos" (fatura em que entrou, saldo novo) e TODOS os "avisos".
+8. Use pendencias para lembrar o que falta (faturas, cobranças do dia, "Não sei") quando o usuário pedir um resumo ou abrir a conversa sobre dinheiro.
+
+Para os outros apps, use as ferramentas quando o usuário falar de água, peso, sono, humor, treinos, tarefas, hábitos ou anotações.
+Valores em reais. Fuso horário: America/Sao_Paulo.`
 
 async function handle(user_id: string, msg: any) {
   const { id, method, params } = msg
@@ -189,7 +202,7 @@ async function handle(user_id: string, msg: any) {
   const ok = (result: unknown) => ({ jsonrpc: '2.0', id, result })
   switch (method) {
     case 'initialize':
-      return ok({ protocolVersion: params?.protocolVersion || '2025-06-18', capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'orbita', title: 'Órbita', version: '1.1.0' }, instructions: INSTRUCTIONS })
+      return ok({ protocolVersion: params?.protocolVersion || '2025-06-18', capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'orbita', title: 'Órbita', version: '1.2.0' }, instructions: INSTRUCTIONS })
     case 'ping':
       return ok({})
     case 'tools/list':
@@ -218,6 +231,8 @@ Deno.serve(async (req) => {
 
   const { data: tok } = await db.from('mcp_tokens').select('id,user_id').eq('token_hash', await sha256(token)).maybeSingle()
   if (!tok) return json({ error: 'Token inválido ou revogado.' }, 401)
+  const { data: verified } = await db.rpc('user_is_verified', { p_uid: tok.user_id })
+  if (!verified) return json({ error: 'Confirme seu e-mail no app Órbita para usar o Claude.' }, 403)
 
   if (req.method === 'GET') return new Response('SSE não suportado', { status: 405, headers: { ...cors, Allow: 'POST' } })
   if (req.method === 'DELETE') return new Response(null, { status: 204, headers: cors })

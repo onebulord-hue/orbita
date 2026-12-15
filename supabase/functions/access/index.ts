@@ -18,8 +18,17 @@ Deno.serve(async (req) => {
       if (!email || !password || String(password).length < 6) return json({ error: 'Preencha e-mail e uma senha com 6+ caracteres' }, 400)
       const { error } = await admin.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { name: name || '' } })
       if (error) {
-        const msg = /already/i.test(error.message) ? 'Este e-mail já tem conta. Use “Entrar”.' : error.message
-        return json({ error: msg }, 400)
+        if (!/already/i.test(error.message)) return json({ error: error.message }, 400)
+        // Regra: conta que nunca confirmou o e-mail pode ser retomada; quem confirmar o código fica com ela.
+        const { data: uid } = await admin.rpc('admin_user_by_email', { p_email: email })
+        const { data: req } = await admin.rpc('verification_required')
+        const { data: v } = uid ? await admin.from('email_verifications').select('email').eq('user_id', uid).maybeSingle() : { data: null }
+        if (uid && req && !(v && v.email === String(email).toLowerCase())) {
+          const { error: e2 } = await admin.auth.admin.updateUserById(uid, { password, user_metadata: { name: name || '' } })
+          if (e2) return json({ error: e2.message }, 400)
+          return json({ ok: true, retomada: true })
+        }
+        return json({ error: 'Este e-mail já tem conta. Use “Entrar” ou “Esqueci minha senha”.' }, 400)
       }
       return json({ ok: true })
     }

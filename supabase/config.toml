@@ -5,3 +5,6 @@ verify_jwt = false
 
 [functions.access]
 verify_jwt = false
+
+[functions.verify]
+verify_jwt = false

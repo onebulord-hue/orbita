@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { APP_VERSION, SITE_URL, TARGET } from '../lib/config'
-import { supabase } from '../lib/supabase'
+import { callAuthed, supabase } from '../lib/supabase'
 
 export default function Settings() {
   const [email, setEmail] = useState('')
   const [name, setName] = useState('')
   const [saved, setSaved] = useState(false)
+  const [verified, setVerified] = useState<boolean | null>(null)
+  useEffect(() => { callAuthed('verify', { action: 'status' }).then((s) => setVerified(s.verified)).catch(() => {}) }, [])
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
       setEmail(data.user?.email || '')
@@ -19,6 +21,7 @@ export default function Settings() {
         <h4>Seu perfil</h4>
         <label>Nome<input value={name} onChange={(e) => { setName(e.target.value); setSaved(false) }} /></label>
         <label>E-mail<input value={email} disabled /></label>
+        {verified !== null && <span className={`small ${verified ? 'pos' : 'muted'}`}>{verified ? '✓ E-mail confirmado' : 'E-mail ainda não confirmado'}</span>}
         <button className="btn primary" onClick={async () => { await supabase.auth.updateUser({ data: { name } }); setSaved(true) }}>{saved ? '✓ Salvo' : 'Salvar'}</button>
       </section>
       <section className="card">
