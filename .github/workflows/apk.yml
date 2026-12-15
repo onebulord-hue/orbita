@@ -19,7 +19,7 @@ jobs:
           if gh release view "apk-v$V" --repo ${{ github.repository }} >/dev/null 2>&1; then echo "exists=1" >> $GITHUB_OUTPUT; fi
       - if: steps.v.outputs.exists != '1'
         uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
+        with: { node-version: 24, cache: npm }
       - if: steps.v.outputs.exists != '1'
         uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 21 }

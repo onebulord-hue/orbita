@@ -15,12 +15,13 @@ permissions:
 concurrency: { group: pages, cancel-in-progress: true }
 jobs:
   deploy:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     environment: { name: github-pages, url: '${{ steps.d.outputs.page_url }}' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
+        with: { node-version: 24, cache: npm }
       - run: npm ci
       - run: npm run build
       - name: version.json (versão web + última versão do APK publicada)
@@ -33,7 +34,7 @@ jobs:
           jq -n --arg web "$WEB" --arg apk "$APK" --arg url "$URL" '{web:$web, apk:$apk, apkUrl:$url}' > dist/version.json
           cat dist/version.json
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with: { path: dist }
       - id: d
         uses: actions/deploy-pages@v4
