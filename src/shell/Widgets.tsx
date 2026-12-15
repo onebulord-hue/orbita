@@ -1,22 +1,24 @@
 import { useMemo } from 'react'
-import { monthTotals } from '../apps/Finance'
+import { accountBalance, monthOf, monthSummary, type Row } from '../../supabase/functions/_shared/money.ts'
 import { healthToday, WATER_GOAL } from '../apps/Health'
 import { useEntries } from '../lib/entries'
-import { brl, monthKey, num } from '../lib/format'
+import { brl, num } from '../lib/format'
 
 export function Widgets({ onOpen, wide }: { onOpen: (id: string) => void; wide?: boolean }) {
-  const fin = useEntries('finance')
+  const fin = useEntries('finance', 5000)
   const hea = useEntries('health')
   const tasks = useEntries('tasks')
-  const t = useMemo(() => monthTotals(fin.items, monthKey(new Date().toISOString())), [fin.items])
+  const t = useMemo(() => monthSummary(fin.items as unknown as Row[], monthOf(new Date().toISOString())), [fin.items])
+  const accts = fin.items.filter((e) => e.kind === 'account')
+  const inAccounts = useMemo(() => accts.reduce((s, a) => s + accountBalance(fin.items as unknown as Row[], a as unknown as Row), 0), [fin.items])
   const h = useMemo(() => healthToday(hea.items), [hea.items])
   const pending = tasks.items.filter((x) => !x.done)
 
   return (
     <div className={`widgets ${wide ? 'wide' : ''}`}>
       <button className="widget w-finance" onClick={() => onOpen('finance')}>
-        <span className="w-title">💰 Saldo do mês</span>
-        <span className={`w-big ${t.balance < 0 ? 'neg' : ''}`}>{brl(t.balance)}</span>
+        <span className="w-title">💰 {accts.length ? 'Dinheiro nas contas' : 'Saldo do mês'}</span>
+        <span className={`w-big ${(accts.length ? inAccounts : t.balance) < 0 ? 'neg' : ''}`}>{brl(accts.length ? inAccounts : t.balance)}</span>
         <span className="w-sub"><span className="pos">↑ {brl(t.income)}</span> <span className="neg">↓ {brl(t.expense)}</span></span>
       </button>
       <button className="widget w-health" onClick={() => onOpen('health')}>

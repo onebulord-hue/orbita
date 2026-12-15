@@ -2,6 +2,7 @@
 // URL do conector: https://<projeto>.supabase.co/functions/v1/mcp/<token-pessoal>
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { cors, json } from '../_shared/cors.ts'
+import { FIN_TOOLS, runFinance } from './finance.ts'
 
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
 const TZ = 'America/Sao_Paulo'
@@ -19,34 +20,12 @@ function when(d?: string) {
   return isNaN(+x) ? new Date().toISOString() : x.toISOString()
 }
 const localDate = (iso: string) => new Date(iso).toLocaleDateString('sv-SE', { timeZone: TZ })
-const monthRange = (m?: string) => {
-  const key = m || localDate(new Date().toISOString()).slice(0, 7)
-  const [y, mo] = key.split('-').map(Number)
-  const start = new Date(`${key}-01T00:00:00-03:00`)
-  const next = new Date(`${mo === 12 ? y + 1 : y}-${String(mo === 12 ? 1 : mo + 1).padStart(2, '0')}-01T00:00:00-03:00`)
-  return { key, start: start.toISOString(), end: next.toISOString() }
-}
 const slim = (e: any) => ({ id: e.id, app: e.app, tipo: e.kind, titulo: e.title, valor: e.amount, dados: e.data, data: localDate(e.occurred_at), quando: e.occurred_at, concluido: e.done, origem: e.source })
 
 const HEALTH_UNITS: Record<string, string> = { agua: 'water', água: 'water', peso: 'weight', sono: 'sleep', humor: 'mood', treino: 'workout', passos: 'steps', remedio: 'meds', remédio: 'meds' }
 
 const TOOLS = [
-  {
-    name: 'registrar_transacao',
-    description: 'Registra uma despesa (gasto) ou receita (entrada de dinheiro) no app Finanças. Valores em reais (BRL).',
-    inputSchema: { type: 'object', properties: {
-      tipo: { type: 'string', enum: ['despesa', 'receita'] },
-      valor: { type: 'number', description: 'Valor positivo em reais, ex.: 45.9' },
-      categoria: { type: 'string', description: 'Despesa: Alimentação, Mercado, Transporte, Moradia, Contas, Saúde, Lazer, Compras, Educação, Assinaturas, Outros. Receita: Salário, Freela, Vendas, Investimentos, Presente, Outros' },
-      descricao: { type: 'string' },
-      data: { type: 'string', description: 'YYYY-MM-DD (padrão: hoje)' },
-    }, required: ['tipo', 'valor', 'categoria'] },
-  },
-  {
-    name: 'resumo_financeiro',
-    description: 'Resumo de um mês: total de receitas, despesas, saldo e gastos por categoria.',
-    inputSchema: { type: 'object', properties: { mes: { type: 'string', description: 'YYYY-MM (padrão: mês atual)' } } },
-  },
+  ...FIN_TOOLS,
   {
     name: 'registrar_saude',
     description: 'Registra algo de saúde: agua (ml), peso (kg), sono (horas), humor (1 a 5), treino (minutos), passos, remedio.',
@@ -122,26 +101,9 @@ async function insert(user_id: string, row: Record<string, unknown>) {
 }
 
 async function runTool(user_id: string, name: string, a: any): Promise<unknown> {
+  const fin = await runFinance(db, user_id, name, a)
+  if (fin !== undefined) return fin
   switch (name) {
-    case 'registrar_transacao': {
-      const kind = a.tipo === 'receita' ? 'income' : 'expense'
-      const valor = Math.abs(Number(a.valor))
-      if (!valor) throw new Error('valor inválido')
-      return { ok: true, registro: await insert(user_id, { app: 'finance', kind, amount: valor, title: a.descricao || a.categoria, data: { category: a.categoria || 'Outros' }, occurred_at: when(a.data) }) }
-    }
-    case 'resumo_financeiro': {
-      const r = monthRange(a.mes)
-      const { data, error } = await db.from('entries').select('kind,amount,data').eq('user_id', user_id).eq('app', 'finance').gte('occurred_at', r.start).lt('occurred_at', r.end)
-      if (error) throw new Error(error.message)
-      let receitas = 0, despesas = 0
-      const por_categoria: Record<string, number> = {}
-      for (const e of data!) {
-        const v = Number(e.amount) || 0
-        if (e.kind === 'income') receitas += v
-        else if (e.kind === 'expense') { despesas += v; const c = e.data?.category || 'Outros'; por_categoria[c] = +((por_categoria[c] || 0) + v).toFixed(2) }
-      }
-      return { mes: r.key, receitas: +receitas.toFixed(2), despesas: +despesas.toFixed(2), saldo: +(receitas - despesas).toFixed(2), lancamentos: data!.length, por_categoria }
-    }
     case 'registrar_saude': {
       const kind = HEALTH_UNITS[String(a.tipo).toLowerCase()] || a.tipo
       const labels: Record<string, string> = { water: 'Água', weight: 'Peso', sleep: 'Sono', mood: 'Humor', workout: 'Treino', steps: 'Passos', meds: 'Remédio' }
@@ -216,7 +178,8 @@ async function runTool(user_id: string, name: string, a: any): Promise<unknown> 
   throw new Error(`ferramenta desconhecida: ${name}`)
 }
 
-const INSTRUCTIONS = `Órbita é a central de apps pessoal do usuário (Finanças, Saúde, Tarefas, Hábitos, Notas).
+const INSTRUCTIONS = `Órbita é a central de apps pessoal do usuário (Finanças com contas/cartões/faturas, Assinaturas, Gastos fixos, Saúde, Tarefas, Hábitos, Notas).
+Antes de registrar gastos, chame listar_contas_e_cartoes para usar os nomes certos de contas e cartões; sempre registre de onde saiu o dinheiro (conta ou cartão) quando o usuário disser.
 Use as ferramentas para registrar e consultar dados quando o usuário falar de gastos, ganhos, água, peso, sono, humor, treinos, tarefas, hábitos ou anotações.
 Valores em reais. Fuso horário: America/Sao_Paulo. Depois de registrar, confirme em uma frase curta o que foi salvo.`
 
@@ -226,7 +189,7 @@ async function handle(user_id: string, msg: any) {
   const ok = (result: unknown) => ({ jsonrpc: '2.0', id, result })
   switch (method) {
     case 'initialize':
-      return ok({ protocolVersion: params?.protocolVersion || '2025-06-18', capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'orbita', title: 'Órbita', version: '1.0.0' }, instructions: INSTRUCTIONS })
+      return ok({ protocolVersion: params?.protocolVersion || '2025-06-18', capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'orbita', title: 'Órbita', version: '1.1.0' }, instructions: INSTRUCTIONS })
     case 'ping':
       return ok({})
     case 'tools/list':
