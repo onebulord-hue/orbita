@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useEntries, type Entry } from '../../lib/entries'
 import { brl } from '../../lib/format'
-import { Empty, Fab, Sheet, SourceTag } from '../../shell/ui'
+import { Empty, Fab, Sheet } from '../../shell/ui'
+import { BrandBox, Ico, IconBox } from '../../shell/icons'
 import {
   EXPENSE_METHODS, analyze, draftToRow, missingFields, monthOf, monthlyCost, nextCharge, recurringState, shortDay, todayBRT,
   type RecState, type Row,
@@ -67,7 +68,7 @@ export default function Recurring({ cfg }: { cfg: RecurringConfig }) {
       g.set(k, [...(g.get(k) || []), e])
     }
     return [...g.entries()].map(([k, xs]) => [
-      group === 'pagamento' ? (byId.get(k)?.title || 'Sem forma de pagamento') : `${cfg.cats.find((c) => c.name === k)?.icon || ''} ${k}`,
+      group === 'pagamento' ? (byId.get(k)?.title || 'Sem forma de pagamento') : k,
       xs, sum(xs),
     ] as [string, Entry[], number]).sort((a, b) => b[2] - a[2])
   }, [group, rec.items, fin.items])
@@ -78,13 +79,12 @@ export default function Recurring({ cfg }: { cfg: RecurringConfig }) {
     const label = s.state === 'outro_mes' ? `Anual · ${shortDay(nextCharge(Number(e.data?.day) || 1, 'anual', Number(e.data?.month)))}` : STATE[s.state].label(s.dueDate)
     return (
       <button className={`row sub ${e.data?.active === false ? 'off' : ''}`} onClick={() => setEdit(e)}>
-        <span className="row-icon">{catOf(e).icon}</span>
+        {cfg.app === 'subscriptions' ? <BrandBox name={e.title} icon={catOf(e).icon} /> : <IconBox name={catOf(e).icon} />}
         <span className="row-main">
           <span className="row-title">{e.title}</span>
           <span className="row-sub">
-            {src ? <span className="src-tag" style={{ ['--bank' as any]: colorOf(src) }}>{src.kind === 'card' ? '💳 ' : ''}{src.title}</span> : <span className="status st-late">sem forma de pagamento</span>}
+            {src ? <span className="src-tag" style={{ ['--bank' as any]: colorOf(src) }}>{src.title}</span> : <span className="status st-late">sem forma de pagamento</span>}
             {e.data?.active !== false && <span className={`status ${STATE[s.state].cls}`}>{label}</span>}
-            <SourceTag source={e.source} />
           </span>
         </span>
         <span className="row-amount">
@@ -186,12 +186,12 @@ function EditSheet({ cfg, value, accounts, cards, state, onClose, rec, onPay, on
       <form className="form" onSubmit={save}>
         {value.id && active && s && (
           s === 'pago' ? (
-            <div className="paid-box">✓ Pago este mês: {brl(Number(state!.paid!.amount))} <button type="button" className="link small" onClick={onUnpay}>desfazer</button></div>
+            <div className="paid-box"><Ico name="check" size={16} stroke={2.2} /> Pago este mês: {brl(Number(state!.paid!.amount))} <button type="button" className="link small" onClick={onUnpay}>desfazer</button></div>
           ) : s === 'nao_cobrado' ? (
             <div className="paid-box muted">Marcado como não cobrado este mês <button type="button" className="link small" onClick={onUnskip}>desfazer</button></div>
           ) : s !== 'outro_mes' ? (
             <div className="quick-row">
-              <button type="button" className="btn pos-soft" onClick={onPay}>✓ Foi cobrado</button>
+              <button type="button" className="btn pos-soft" onClick={onPay}><Ico name="check" size={16} stroke={2.2} /> Foi cobrado</button>
               <button type="button" className="btn" onClick={onSkip}>Não foi cobrado</button>
             </div>
           ) : null
@@ -200,7 +200,7 @@ function EditSheet({ cfg, value, accounts, cards, state, onClose, rec, onPay, on
         <input className={`big-input ${tried && !(v > 0) ? 'need' : ''}`} inputMode="decimal" placeholder="R$ 0,00" value={amount} onChange={(e) => setAmount(e.target.value)} />
         {cfg.variableHint && <p className="muted small">Se o valor muda todo mês (luz, água), coloque a média. Na hora de confirmar você informa o valor real.</p>}
         <div className={`chips ${tried && !category ? 'need' : ''}`}>
-          {cfg.cats.map((c) => <button type="button" key={c.name} className={`chip ${category === c.name ? 'on' : ''}`} onClick={() => setCategory(c.name)}>{c.icon} {c.name}</button>)}
+          {cfg.cats.map((c) => <button type="button" key={c.name} className={`chip ${category === c.name ? 'on' : ''}`} onClick={() => setCategory(c.name)}><Ico name={c.icon} size={16} /> {c.name}</button>)}
         </div>
         {cfg.allowAnnual && (
           <div className="seg">
@@ -283,7 +283,7 @@ export function ChargeSheet({ cfg, item, rows, accounts, cards, onClose, add }: 
           <div className="preview">
             <span className="field-label">O que vai acontecer</span>
             <ul>{fx.effects.map((t, i) => <li key={i}>{t}</li>)}</ul>
-            {fx.warnings.length > 0 && <ul className="warns">{fx.warnings.map((t, i) => <li key={i}>⚠️ {t}</li>)}</ul>}
+            {fx.warnings.length > 0 && <ul className="warns">{fx.warnings.map((t, i) => <li key={i}><Ico name="alert" size={14} /> {t}</li>)}</ul>}
           </div>
         )}
         {tried && miss.length > 0 && <div className="error">Falta: {miss.join(' · ')}</div>}

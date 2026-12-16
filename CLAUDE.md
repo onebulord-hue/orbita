@@ -8,6 +8,8 @@
 - Segredos (token Supabase, keystore, senha de acesso, conta demo) ficam fora do repo, em `~/.orbita/` no PC do usuário e nos secrets do GitHub. Nem `.env` vai para o repo: o build lê `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY` dos secrets do GitHub (local: `.env` ignorado pelo git). O usuário não quer nenhuma chave visível.
 - Cadastro público do Supabase Auth está desligado; contas só via função `access` com a senha de acesso.
 - Interface em português do Brasil.
+- Apps visíveis: só Finanças, Assinaturas e Gastos fixos (Saúde, Tarefas, Hábitos e Notas saíram em 1.4.0; dados continuam no banco). Ajustes (perfil + conectar ao Claude) abre pelo avatar/barra lateral.
+- Visual (1.4.0, "B"): escuro estilo app de banco, cor de destaque lima `#C9F26B`, fonte Manrope (local, `@fontsource-variable/manrope`), ícones Lucide via `src/shell/icons.tsx` (`<Ico name>`, `IconBox`, `BrandBox`). Nada de emoji na interface.
 
 ## Finanças (app `finance`) — regras completas em `docs/REGRAS-FINANCAS.md`
 - Toda a lógica (faturas, saldos, parcelas, resumo, campos obrigatórios, prévia de efeitos, pendências) fica em `supabase/functions/_shared/money.ts`, usada pelo app E pelo MCP — mude lá, nunca duplique. Testes: `npm test` (`tests/money.test.ts`); rode depois de mexer em regra.

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import '@fontsource-variable/manrope'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from './lib/supabase'
 import { TARGET } from './lib/config'
@@ -18,6 +19,14 @@ export default function App() {
   }, [])
 
   const name = session?.user?.user_metadata?.name || session?.user?.email || ''
+  // celular (APK ou site em tela estreita) usa o visual de celular; iPad/computador, barra lateral
+  const [narrow, setNarrow] = useState(() => matchMedia('(max-width: 819px)').matches)
+  useEffect(() => {
+    const m = matchMedia('(max-width: 819px)')
+    const on = () => setNarrow(m.matches)
+    m.addEventListener('change', on)
+    return () => m.removeEventListener('change', on)
+  }, [])
 
   return (
     <>
@@ -26,7 +35,7 @@ export default function App() {
       ) : !session ? (
         <AuthFlow />
       ) : (
-        <VerifyGate key={session.user.id}>{TARGET === 'apk' ? <PhoneShell name={name} /> : <WideShell name={name} />}</VerifyGate>
+        <VerifyGate key={session.user.id}>{TARGET === 'apk' || narrow ? <PhoneShell name={name} /> : <WideShell name={name} />}</VerifyGate>
       )}
       <UpdateGate />
     </>

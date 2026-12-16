@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { SUPABASE_URL, supabase } from '../lib/supabase'
+import { IconBox } from '../shell/icons'
 
 type Tok = { id: string; label: string; created_at: string; last_used_at: string | null }
 
+/** Seção de Ajustes: liga o Claude ao Órbita (conector MCP). */
 export default function Claude() {
   const [tokens, setTokens] = useState<Tok[]>([])
   const [fresh, setFresh] = useState<string | null>(null)
@@ -32,12 +34,14 @@ export default function Claude() {
   }
 
   return (
-    <div className="app-page">
-      <div className="hero-card claude">
-        <div className="claude-mark">✦</div>
-        <h3>Conecte o Claude ao Órbita</h3>
-        <p className="muted">Com o conector MCP, você fala com o Claude (no celular, iPad ou PC) e ele registra gastos, água, tarefas e notas direto aqui — tudo aparece na hora.</p>
-      </div>
+    <>
+      <section className="card claude-intro">
+        <IconBox name="claude" size={42} tone="accent" />
+        <div>
+          <h3>Conectar ao Claude</h3>
+          <p className="muted small">Fale com o Claude no celular, iPad ou PC e ele lança gastos, faturas, assinaturas e gastos fixos aqui. Tudo aparece na hora.</p>
+        </div>
+      </section>
 
       <section className="card">
         <h4>1. Gere seu link pessoal</h4>
@@ -47,7 +51,7 @@ export default function Claude() {
         ) : (
           <>
             <div className="code-box">{fresh}</div>
-            <button className="btn primary block" onClick={copy}>{copied ? '✓ Copiado!' : 'Copiar link'}</button>
+            <button className="btn primary block" onClick={copy}>{copied ? 'Copiado' : 'Copiar link'}</button>
             <p className="muted small">Guarde agora: por segurança ele só aparece uma vez.</p>
           </>
         )}
@@ -62,11 +66,10 @@ export default function Claude() {
           <li>Pronto! Em qualquer conversa, ative o conector e diga, por exemplo:</li>
         </ol>
         <div className="examples">
-          <span>“Gastei 45,90 no mercado hoje”</span>
-          <span>“Bebi 2 copos de água”</span>
+          <span>“Gastei 45,90 no mercado hoje no Nubank”</span>
+          <span>“Lança 850 na fatura de maio do Santander”</span>
           <span>“Quanto gastei com alimentação este mês?”</span>
-          <span>“Cria uma tarefa: pagar a fatura dia 10”</span>
-          <span>“Dormi 7 horas e meia”</span>
+          <span>“Cadastra a Netflix, 44,90 todo dia 15”</span>
         </div>
       </section>
 
@@ -75,7 +78,7 @@ export default function Claude() {
           <h4>Links ativos</h4>
           {tokens.map((t) => (
             <div key={t.id} className="row">
-              <span className="row-icon">🔑</span>
+              <IconBox name="link" size={34} />
               <span className="row-main">
                 <span className="row-title">{t.label}</span>
                 <span className="row-sub">{t.last_used_at ? `Último uso: ${new Date(t.last_used_at).toLocaleString('pt-BR')}` : 'Ainda não usado'}</span>
@@ -85,6 +88,6 @@ export default function Claude() {
           ))}
         </section>
       )}
-    </div>
+    </>
   )
 }

@@ -14,7 +14,9 @@
     "@capacitor/app": "^9.0.2",
     "@capacitor/browser": "^9.0.2",
     "@capacitor/core": "^9.2.0",
+    "@fontsource-variable/manrope": "^5.3.2",
     "@supabase/supabase-js": "^2.120.1",
+    "lucide-react": "^1.92.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { APP_VERSION, TARGET, VERSION_URL } from '../lib/config'
+import { Ico } from './icons'
 
 type Remote = { web: string; apk: string; apkUrl?: string; notes?: string }
 
@@ -60,7 +61,7 @@ export function UpdateGate() {
   return (
     <div className="update-backdrop" role="alertdialog" aria-modal="true">
       <div className="update-card">
-        <div className="update-icon">⬆️</div>
+        <div className="update-icon"><Ico name="up" size={26} /></div>
         <h2>Atualização obrigatória</h2>
         <p>
           Uma nova versão do Órbita está disponível (<b>{APP_VERSION}</b> → <b>{latest}</b>).

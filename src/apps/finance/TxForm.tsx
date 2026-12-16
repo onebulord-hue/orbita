@@ -7,7 +7,8 @@ import {
   type Card, type Draft, type NewRow, type Row, type TxKind,
 } from '../../../supabase/functions/_shared/money.ts'
 import { SourcePicker, sourceOf, type Source } from './banks'
-import { CAT_ICON, EXPENSE_CATS, INCOME_CATS, moneyInput, parseMoney } from './cats'
+import { EXPENSE_CATS, INCOME_CATS, moneyInput, parseMoney } from './cats'
+import { Ico, catIcon } from '../../shell/icons'
 
 type WhenSel = 'agora' | 'hoje' | 'ontem' | 'anteontem' | 'outro'
 const TITLES: Record<TxKind, string> = { expense: 'Novo gasto', income: 'Nova entrada', transfer: 'Transferência entre contas', refund: 'Estorno / devolução' }
@@ -153,8 +154,8 @@ export function TxForm({ rows, accounts, cards, init = 'expense', edit, presetCa
           <button type="button" className={kind === 'transfer' ? 'on' : ''} onClick={() => switchKind('transfer')}>Transferir</button>
           <button type="button" className={kind === 'refund' ? 'on pos' : ''} onClick={() => switchKind('refund')}>Estorno</button>
         </div>
-        {kind === 'transfer' && <p className="rule-note">⇄ Dinheiro entre as suas contas (inclui saque e depósito na Carteira). Não conta como entrada nem como gasto.</p>}
-        {kind === 'refund' && <p className="rule-note">↩️ Dinheiro de uma compra que voltou (loja devolveu, amigo pagou a parte dele). Abate do gasto; não conta como entrada.</p>}
+        {kind === 'transfer' && <p className="rule-note">Dinheiro entre as suas contas (inclui saque e depósito na Carteira). Não conta como entrada nem como gasto.</p>}
+        {kind === 'refund' && <p className="rule-note">Dinheiro de uma compra que voltou (loja devolveu, amigo pagou a parte dele). Abate do gasto; não conta como entrada.</p>}
 
         <Field label="Valor" need={need(!(v > 0))}>
           <input className="big-input" inputMode="decimal" placeholder="R$ 0,00" value={amount} onChange={(x) => { setAmount(x.target.value); setDupOk(false) }} autoFocus={!e} />
@@ -199,7 +200,7 @@ export function TxForm({ rows, accounts, cards, init = 'expense', edit, presetCa
             )}
             <Field label={kind === 'refund' ? 'Categoria do gasto devolvido' : 'Categoria'} need={need(!category)}>
               <div className="chips">
-                {cats.map((c) => <button type="button" key={c} className={`chip ${category === c ? 'on' : ''}`} onClick={() => setCategory(c)}>{CAT_ICON[c]} {c}</button>)}
+                {cats.map((c) => <button type="button" key={c} className={`chip ${category === c ? 'on' : ''}`} onClick={() => setCategory(c)}><Ico name={catIcon(c)} size={16} /> {c}</button>)}
               </div>
             </Field>
             <Field label={kind === 'income' ? 'Quem mandou?' : kind === 'refund' ? 'Quem devolveu?' : 'Onde / para quem?'} need={need(!who.trim())}
@@ -207,7 +208,7 @@ export function TxForm({ rows, accounts, cards, init = 'expense', edit, presetCa
               <input placeholder={kind === 'income' ? 'Ex.: Empresa X, cliente João, mãe' : 'Ex.: iFood, Posto Shell, João'} value={who === UNKNOWN ? '' : who} onChange={(x) => setWho(x.target.value)} />
               <div className="chips">
                 {recent.map((c) => <button type="button" key={c} className={`chip ${who === c ? 'on' : ''}`} onClick={() => setWho(c)}>{c}</button>)}
-                <button type="button" className={`chip unknown ${who === UNKNOWN ? 'on' : ''}`} onClick={() => setWho(UNKNOWN)}>🤷 Não sei</button>
+                <button type="button" className={`chip unknown ${who === UNKNOWN ? 'on' : ''}`} onClick={() => setWho(UNKNOWN)}><Ico name="help" size={16} /> Não sei</button>
               </div>
             </Field>
           </>
@@ -217,7 +218,7 @@ export function TxForm({ rows, accounts, cards, init = 'expense', edit, presetCa
           <div className="chips">
             {(['agora', 'hoje', 'ontem', 'anteontem', 'outro'] as WhenSel[]).filter((w) => w !== 'agora' || !e).map((w) => (
               <button type="button" key={w} className={`chip ${whenSel === w ? 'on' : ''}`} onClick={() => { setWhenSel(w); setDupOk(false) }}>
-                {{ agora: '⚡ Agora', hoje: 'Hoje, mais cedo', ontem: 'Ontem', anteontem: 'Anteontem', outro: '📅 Outro dia' }[w]}
+                {w === 'agora' && <Ico name="zap" size={15} />}{w === 'outro' && <Ico name="calendar" size={15} />} {{ agora: 'Agora', hoje: 'Hoje, mais cedo', ontem: 'Ontem', anteontem: 'Anteontem', outro: 'Outro dia' }[w]}
               </button>
             ))}
           </div>
@@ -240,7 +241,7 @@ export function TxForm({ rows, accounts, cards, init = 'expense', edit, presetCa
           <div className="preview">
             <span className="field-label">O que vai acontecer</span>
             <ul>{preview.effects.map((t, i) => <li key={i}>{t}</li>)}</ul>
-            {preview.warnings.length > 0 && <ul className="warns">{preview.warnings.map((t, i) => <li key={i}>⚠️ {t}</li>)}</ul>}
+            {preview.warnings.length > 0 && <ul className="warns">{preview.warnings.map((t, i) => <li key={i}><Ico name="alert" size={14} /> {t}</li>)}</ul>}
           </div>
         )}
         {tried && miss.length > 0 && <div className="error">Falta: {miss.join(' · ')}</div>}

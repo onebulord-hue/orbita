@@ -8,7 +8,8 @@ import {
   type Card, type Invoice, type NewRow, type Parcel, type Pending, type Row, type TxKind,
 } from '../../../supabase/functions/_shared/money.ts'
 import { BANKS, BankBadge, SourcePicker, colorOf, type Source } from './banks'
-import { CAT_ICON, EXPENSE_CATS, moneyInput, parseMoney } from './cats'
+import { EXPENSE_CATS, moneyInput, parseMoney } from './cats'
+import { Ico, IconBox, catIcon } from '../../shell/icons'
 import { ChargeSheet } from './Recurring'
 import { Rules } from './Rules'
 import { TxForm } from './TxForm'
@@ -20,7 +21,8 @@ const STATUS: Record<Invoice['status'], { label: string; cls: string }> = {
   vencida: { label: 'Vencida', cls: 'st-late' }, futura: { label: 'Futura', cls: 'st-future' },
 }
 const KIND_LABEL: Record<string, string> = { expense: 'Gasto', income: 'Entrada', transfer: 'Transferência entre contas', invoice_payment: 'Pagamento de fatura', adjust: 'Ajuste de saldo', refund: 'Estorno / devolução' }
-const PEND_ICON: Record<Pending['type'], string> = { fatura: '💳', cobranca: '🔁', negativo: '🔻', quem: '🤷', origem: '❔', orcamento: '🎯' }
+const PEND_ICON: Record<Pending['type'], string> = { fatura: 'card', cobranca: 'repeat', negativo: 'down', quem: 'help', origem: 'help', orcamento: 'target' }
+const CAT_ICON_OR = (c: string | undefined, plus: boolean) => (c ? catIcon(c) : plus ? 'cash' : 'package')
 const fmtDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
 type Fin = ReturnType<typeof useEntries>
 
@@ -86,28 +88,20 @@ export default function Finance() {
 
   return (
     <div className="app-page">
-      <div className="seg tabs">
-        {(['resumo', 'contas', 'cartoes', 'regras'] as const).map((t) => (
-          <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
-            {{ resumo: 'Resumo', contas: 'Contas', cartoes: 'Cartões', regras: 'Regras' }[t]}
-            {t === 'resumo' && pend.length > 0 && <span className="badge">{pend.length}</span>}
-          </button>
-        ))}
-      </div>
 
       {tab === 'resumo' && (
         <>
           <div className="hero-card finance">
-            <span className="muted small">Dinheiro nas contas</span>
+            <div className="month-nav compact">
+              <button className="icon-btn" onClick={() => setMonth(addMonths(month, -1))} aria-label="Mês anterior"><Ico name="back" size={18} stroke={2} /></button>
+              <strong>{monthLabel(month)}</strong>
+              <button className="icon-btn" onClick={() => setMonth(addMonths(month, 1))} aria-label="Próximo mês"><Ico name="chevron" size={18} stroke={2} /></button>
+            </div>
+            <span className="muted small">Saldo nas contas</span>
             <div className={`hero-value ${ov.inAccounts < 0 ? 'neg' : ''}`}>{brl(ov.inAccounts)}</div>
             {cards.length > 0 && (
               <span className="small free-line">Livre de verdade: <b className={ov.free < 0 ? 'neg' : 'pos'}>{brl(ov.free)}</b> <span className="muted">(já tirando {brl(ov.owed)} dos cartões)</span></span>
             )}
-            <div className="month-nav compact">
-              <button className="icon-btn" onClick={() => setMonth(addMonths(month, -1))}>‹</button>
-              <strong>{monthLabel(month)}</strong>
-              <button className="icon-btn" onClick={() => setMonth(addMonths(month, 1))}>›</button>
-            </div>
             <div className="stats-row three">
               <Stat label="Entrou" value={brl(sum.income)} tone="pos" />
               <Stat label="Saiu" value={brl(sum.expense)} tone="neg" />
@@ -115,30 +109,30 @@ export default function Finance() {
             </div>
             {(sum.transfers > 0 || sum.invoicePaid > 0) && (
               <button className="rule-hint" onClick={() => setTab('regras')}>
-                ⓘ {[sum.transfers > 0 && `${brl(sum.transfers)} em transferências`, sum.invoicePaid > 0 && `${brl(sum.invoicePaid)} em faturas pagas`].filter(Boolean).join(' e ')} não contam aqui
+                <Ico name="info" size={14} /> {[sum.transfers > 0 && `${brl(sum.transfers)} em transferências`, sum.invoicePaid > 0 && `${brl(sum.invoicePaid)} em faturas pagas`].filter(Boolean).join(' e ')} não contam aqui
               </button>
             )}
           </div>
 
-          <div className="quick-row three">
-            <button className="btn neg-soft" onClick={() => setTx({ kind: 'expense' })}>− Gasto</button>
-            <button className="btn pos-soft" onClick={() => setTx({ kind: 'income' })}>＋ Entrada</button>
-            <button className="btn soft" onClick={() => setTx({ kind: 'transfer' })}>⇄ Transferir</button>
+          <div className="actions">
+            {([['expense', 'Gasto', 'minus'], ['income', 'Entrada', 'plus'], ['transfer', 'Transferir', 'transfer'], ['refund', 'Estorno', 'undo']] as const).map(([k, l, i], n) => (
+              <button key={k} className={`act ${n === 0 ? 'primary' : ''}`} onClick={() => setTx({ kind: k })}><span><Ico name={i} size={21} stroke={2} /></span>{l}</button>
+            ))}
           </div>
 
           {pend.length > 0 && (
             <section className="card pend">
-              <h4>🔔 Pendências <span className="muted">({pend.length})</span></h4>
+              <h4 className="sec-h">Pendências <span className="count">{pend.length}</span></h4>
               {pendShown.map((p) => (
                 <div className="pend-row" key={p.type + p.id}>
                   <button className="row plain" onClick={() => openPending(p)}>
-                    <span className="row-icon">{PEND_ICON[p.type]}</span>
+                    <IconBox name={PEND_ICON[p.type]} tone={p.type === 'negativo' || p.type === 'orcamento' ? 'neg' : undefined} />
                     <span className="row-main"><span className="row-title">{p.title}</span><span className="row-sub">{p.detail}</span></span>
-                    <span className="chev">›</span>
+                    <span className="chev"><Ico name="chevron" size={18} /></span>
                   </button>
                   {p.type === 'cobranca' && (
                     <div className="pend-actions">
-                      <button className="btn pos-soft small" onClick={() => openPending(p)}>✓ Foi cobrado</button>
+                      <button className="btn pos-soft small" onClick={() => openPending(p)}><Ico name="check" size={15} stroke={2.2} /> Foi cobrado</button>
                       <button className="btn small" onClick={() => skipCharge(p)}>Não foi cobrado</button>
                     </div>
                   )}
@@ -169,7 +163,7 @@ export default function Finance() {
                 const open = invs.find((i) => i.key === openInvoiceKey(card, today))!
                 return (
                   <button key={c.id} className="row plain" onClick={() => setCardView(c)}>
-                    <BankBadge e={c} icon="💳" />
+                    <BankBadge e={c} icon="card" />
                     <span className="row-main">
                       <span className="row-title">{c.title}</span>
                       <span className="row-sub">fecha {fmtDay(open.closes)} · vence {fmtDay(open.due)}</span>
@@ -186,7 +180,7 @@ export default function Finance() {
             {budgets.length === 0 && <p className="muted small">Defina quanto quer gastar por mês em cada categoria. O app avisa aos 80% e quando passar.</p>}
             {budgets.map((b) => (
               <div className={`bar-row budget ${b.level}`} key={b.id}>
-                <span className="bar-label">{CAT_ICON[b.category] || '📦'} {b.category}</span>
+                <span className="bar-label"><Ico name={catIcon(b.category)} size={16} /> {b.category}</span>
                 <div className="bar"><div style={{ width: `${Math.min(100, b.pct)}%` }} /></div>
                 <span className="bar-val">{brl(b.spent)}<small> / {brl(b.limit)}</small></span>
               </div>
@@ -198,7 +192,7 @@ export default function Finance() {
               <h4>Gastos por categoria</h4>
               {cats.map(([c, v]) => (
                 <div className="bar-row" key={c}>
-                  <span className="bar-label">{CAT_ICON[c] || '📦'} {c}</span>
+                  <span className="bar-label"><Ico name={catIcon(c)} size={16} /> {c}</span>
                   <div className="bar"><div style={{ width: `${(v / maxCat) * 100}%` }} /></div>
                   <span className="bar-val">{brl(v)}</span>
                 </div>
@@ -213,7 +207,7 @@ export default function Finance() {
                 const s = byId.get(id)
                 return (
                   <div className="bar-row" key={id}>
-                    <span className="bar-label">{s ? <><BankBadge e={s} size={18} icon={s.kind === 'card' ? '💳' : undefined} /> {s.title}</> : '❔ Não informado'}</span>
+                    <span className="bar-label">{s ? <><BankBadge e={s} size={18} icon={s.kind === 'card' ? 'card' : undefined} /> {s.title}</> : 'Não informado'}</span>
                     <div className="bar"><div style={{ width: `${(v / (srcs[0][1] || 1)) * 100}%`, background: s ? colorOf(s) : undefined }} /></div>
                     <span className="bar-val">{brl(v)}</span>
                   </div>
@@ -223,7 +217,7 @@ export default function Finance() {
           )}
 
           <section>
-            {!fin.loading && groups.length === 0 && <Empty icon="💸" text="Nenhum lançamento neste mês. Use os botões acima ou peça ao Claude: “gastei 32 no almoço no cartão Nubank”." />}
+            {!fin.loading && groups.length === 0 && <Empty icon="wallet" text="Nenhum lançamento neste mês. Use os botões acima ou peça ao Claude: “gastei 32 no almoço no cartão Nubank”." />}
             {groups.map(([d, ps]) => (
               <div key={d} className="group">
                 <div className="group-head">{dayLabel(d)}</div>
@@ -240,13 +234,13 @@ export default function Finance() {
             <span className="muted small">Saldo total · {accounts.length} conta{accounts.length === 1 ? '' : 's'}</span>
             <div className={`hero-value ${ov.inAccounts < 0 ? 'neg' : ''}`}>{brl(ov.inAccounts)}</div>
           </div>
-          {accounts.length === 0 && <Empty icon="🏦" text="Cadastre onde seu dinheiro fica: Nubank, Inter, Santander, Mercado Pago, carteira…" />}
+          {accounts.length === 0 && <Empty icon="bank" text="Cadastre onde seu dinheiro fica: Nubank, Inter, Santander, Mercado Pago, carteira…" />}
           <div className="acct-list">
             {accounts.map((a) => <AcctButton key={a.id} a={a} b={balances.get(a.id) || 0} onClick={() => setAcctView(a)} />)}
           </div>
           <div className="quick-row">
-            <button className="btn primary" onClick={() => setAcctForm({ title: '', data: { bank: 'Nubank' } })}>＋ Nova conta</button>
-            <button className="btn soft" disabled={accounts.length < 2} onClick={() => setTx({ kind: 'transfer' })}>⇄ Transferir</button>
+            <button className="btn primary" onClick={() => setAcctForm({ title: '', data: { bank: 'Nubank' } })}><Ico name="plus" size={18} stroke={2.2} /> Nova conta</button>
+            <button className="btn soft" disabled={accounts.length < 2} onClick={() => setTx({ kind: 'transfer' })}><Ico name="transfer" size={18} /> Transferir</button>
           </div>
           {allAccounts.length > accounts.length && (
             <>
@@ -259,9 +253,9 @@ export default function Finance() {
 
       {tab === 'cartoes' && (
         <>
-          {cards.length === 0 && <Empty icon="💳" text="Cadastre seus cartões (Nubank, Inter, Santander…) com o dia de fechamento e vencimento para ver as faturas por mês." />}
+          {cards.length === 0 && <Empty icon="card" text="Cadastre seus cartões (Nubank, Inter, Santander…) com o dia de fechamento e vencimento para ver as faturas por mês." />}
           {cards.map((c) => <CardFace key={c.id} c={c} rows={rows} onClick={() => setCardView(c)} />)}
-          <button className="btn primary block" onClick={() => setCardForm({ title: '', data: { bank: 'Nubank' } })}>＋ Novo cartão</button>
+          <button className="btn primary block" onClick={() => setCardForm({ title: '', data: { bank: 'Nubank' } })}><Ico name="plus" size={18} stroke={2.2} /> Novo cartão</button>
           {allCards.length > cards.length && (
             <>
               <button className="link small center" onClick={() => setShowArchived(!showArchived)}>{showArchived ? 'Esconder' : 'Ver'} cartões arquivados ({allCards.length - cards.length})</button>
@@ -272,6 +266,14 @@ export default function Finance() {
       )}
 
       {tab === 'regras' && <Rules />}
+
+      <nav className="fin-tabs">
+        {([['resumo', 'Resumo', 'pie'], ['contas', 'Contas', 'bank'], ['cartoes', 'Cartões', 'card'], ['regras', 'Regras', 'book']] as const).map(([t, l, i]) => (
+          <button key={t} className={tab === t ? 'on' : ''} onClick={() => { setTab(t); document.querySelector('.app-body, .main')?.scrollTo(0, 0) }}>
+            <span className="fin-tab-ic"><Ico name={i} size={22} />{t === 'resumo' && pend.length > 0 && <i className="badge">{pend.length}</i>}</span>{l}
+          </button>
+        ))}
+      </nav>
 
       {/* ---------- folhas ---------- */}
       {acctForm && <AccountForm value={acctForm} rows={rows} onClose={() => setAcctForm(null)} fin={fin} />}
@@ -329,7 +331,7 @@ function CardFace({ c, rows, onClick }: { c: Entry; rows: Row[]; onClick: () => 
   const limit = Number(c.data?.limit) || 0
   return (
     <button className={`credit-card ${c.data?.archived ? 'archived' : ''}`} style={{ ['--bank' as any]: colorOf(c) }} onClick={onClick}>
-      <div className="cc-top"><b>{c.title}</b><span>{c.data?.archived ? 'Arquivado' : '💳'}</span></div>
+      <div className="cc-top"><b>{c.title}</b><span>{c.data?.archived ? 'Arquivado' : <Ico name="card" size={20} />}</span></div>
       <div className="cc-mid">
         <span className="small">Fatura de {monthLabel(open.key).split(' ')[0].toLowerCase()}</span>
         <span className="cc-value">{brl(open.total)}</span>
@@ -350,7 +352,7 @@ function TxRow({ p, byId, onClick }: { p: Parcel; byId: Map<string, Entry>; onCl
   if (e.kind === 'transfer') {
     return (
       <button className="row" onClick={onClick}>
-        <span className="row-icon">⇄</span>
+        <IconBox name="transfer" />
         <span className="row-main">
           <span className="row-title">{byId.get(d.from_account_id)?.title || '?'} → {byId.get(d.to_account_id)?.title || '?'}</span>
           <span className="row-sub">Transferência · não conta no mês <SourceTag source={e.source} /></span>
@@ -364,11 +366,11 @@ function TxRow({ p, byId, onClick }: { p: Parcel; byId: Map<string, Entry>; onCl
   const pending = !d.counterpart || d.counterpart === UNKNOWN || (!d.card_id && !d.account_id)
   return (
     <button className="row" onClick={onClick}>
-      <span className="row-icon">{e.kind === 'refund' ? '↩️' : CAT_ICON[d.category] || (plus ? '💵' : '📦')}</span>
+      <IconBox name={e.kind === 'refund' ? 'undo' : CAT_ICON_OR(d.category, plus)} />
       <span className="row-main">
         <span className="row-title">{e.title || d.category}{p.total > 1 && <span className="muted"> · {p.index}/{p.total}</span>}</span>
         <span className="row-sub">
-          {src ? <span className="src-tag" style={{ ['--bank' as any]: colorOf(src) }}>{src.kind === 'card' ? '💳 ' : ''}{src.title}</span> : null}
+          {src ? <span className="src-tag" style={{ ['--bank' as any]: colorOf(src) }}>{src.title}</span> : null}
           {d.counterpart && d.counterpart !== UNKNOWN && <>{e.kind === 'income' ? 'de ' : e.kind === 'refund' ? 'estorno · ' : ''}{d.counterpart}</>}
           {pending && <span className="status st-late">falta info</span>}
           <SourceTag source={e.source} />
@@ -393,8 +395,8 @@ function Detail({ e, byId, fin, onEdit, onDelete }: { e: Entry; byId: Map<string
       <div className="kv">
         <span>Tipo</span><b>{KIND_LABEL[e.kind] || e.kind}</b>
         {e.title && <><span>{e.kind === 'income' ? 'O que é' : 'O que foi'}</span><b>{e.title}</b></>}
-        {d.category && <><span>Categoria</span><b>{CAT_ICON[d.category]} {d.category}</b></>}
-        {src && <><span>{e.kind === 'income' ? 'Entrou em' : e.kind === 'refund' ? 'Voltou para' : e.kind === 'invoice_payment' ? 'Cartão' : 'Saiu de'}</span><b>{src.kind === 'card' ? '💳 ' : ''}{src.title}</b></>}
+        {d.category && <><span>Categoria</span><b>{d.category}</b></>}
+        {src && <><span>{e.kind === 'income' ? 'Entrou em' : e.kind === 'refund' ? 'Voltou para' : e.kind === 'invoice_payment' ? 'Cartão' : 'Saiu de'}</span><b>{src.title}</b></>}
         {e.kind === 'invoice_payment' && d.account_id && <><span>Pago com</span><b>{byId.get(d.account_id)?.title}</b></>}
         {d.method && !/cr[eé]dito/i.test(d.method) && <><span>Forma</span><b>{d.method}</b></>}
         {Number(d.installments) > 1 && <><span>Parcelas</span><b>{d.installments}x de {brl(Number(e.amount) / d.installments)}</b></>}
@@ -405,16 +407,16 @@ function Detail({ e, byId, fin, onEdit, onDelete }: { e: Entry; byId: Map<string
         )}
         {e.kind === 'transfer' && <><span>De → Para</span><b>{byId.get(d.from_account_id)?.title || '?'} → {byId.get(d.to_account_id)?.title || '?'}</b></>}
         <span>Quando</span><b>{new Date(e.occurred_at).toLocaleDateString('pt-BR')}{d.time ? ` às ${d.time}` : d.period ? ` · ${periodLabel(d.period).toLowerCase()}` : ''}</b>
-        {d.recurring_id && <><span>Origem</span><b>🔁 {d.recurring_app === 'fixed' ? 'Gasto fixo' : 'Assinatura'}</b></>}
-        {e.source === 'claude' && <><span>Registrado por</span><b>✦ Claude</b></>}
+        {d.recurring_id && <><span>Origem</span><b>{d.recurring_app === 'fixed' ? 'Gasto fixo' : 'Assinatura'}</b></>}
+        {e.source === 'claude' && <><span>Registrado por</span><b>Claude</b></>}
       </div>
-      {e.kind === 'transfer' && <p className="rule-note">⇄ Transferência entre suas contas: não conta como entrada nem como gasto.</p>}
-      {e.kind === 'invoice_payment' && <p className="rule-note">🧾 Pagamento de fatura não é gasto: os gastos foram as compras.</p>}
+      {e.kind === 'transfer' && <p className="rule-note">Transferência entre suas contas: não conta como entrada nem como gasto.</p>}
+      {e.kind === 'invoice_payment' && <p className="rule-note">Pagamento de fatura não é gasto: os gastos foram as compras.</p>}
       {editable && <button className="btn primary block" onClick={onEdit}>{!d.counterpart || d.counterpart === UNKNOWN || (!d.card_id && !d.account_id && e.kind !== 'transfer') ? 'Completar informações' : 'Editar'}</button>}
       {inv && e.kind === 'expense' && card && (
         <div className="quick-row">
-          <button className="btn small" onClick={() => move(-1)}>‹ Fatura anterior</button>
-          <button className="btn small" onClick={() => move(1)}>Próxima fatura ›</button>
+          <button className="btn small" onClick={() => move(-1)}><Ico name="back" size={16} /> Fatura anterior</button>
+          <button className="btn small" onClick={() => move(1)}>Próxima fatura <Ico name="chevron" size={16} /></button>
         </div>
       )}
       <button className="btn danger block" onClick={() => confirm(e.kind === 'invoice_payment' ? 'Apagar este pagamento? A fatura volta a ficar em aberto.' : 'Apagar este lançamento?') && onDelete()}>Apagar lançamento</button>
@@ -517,7 +519,7 @@ function AccountView({ a, rows, balance, byId, fin, onEdit, onClose, onOpen }: {
               : r.kind === 'invoice_payment' ? `Fatura ${byId.get(r.data.card_id)?.title || ''}` : r.title || r.data?.category
             return (
               <button key={r.id} className="row" onClick={() => onOpen(r as unknown as Entry)}>
-                <span className="row-icon">{r.kind === 'transfer' ? '⇄' : r.kind === 'invoice_payment' ? '🧾' : r.kind === 'adjust' ? '⚖️' : r.kind === 'refund' ? '↩️' : CAT_ICON[r.data?.category] || '📦'}</span>
+                <IconBox name={r.kind === 'transfer' ? 'transfer' : r.kind === 'invoice_payment' ? 'bill' : r.kind === 'adjust' ? 'scale' : r.kind === 'refund' ? 'undo' : catIcon(r.data?.category)} />
                 <span className="row-main"><span className="row-title">{label}</span><span className="row-sub">{whenLabel(r)}{r.data?.counterpart && r.data.counterpart !== UNKNOWN ? ` · ${r.data.counterpart}` : ''}</span></span>
                 <span className={`row-amount ${s > 0 ? 'pos' : 'neg'}`}>{s > 0 ? '+' : '−'} {brl(Math.abs(Number(r.amount)))}</span>
               </button>
@@ -604,12 +606,12 @@ function CardView({ c, rows, accounts, fin, onEdit, onClose, onOpen, onAdd }: {
     <Sheet open title={c.title || 'Cartão'} onClose={onClose}>
       <div className="form">
         <div className="month-nav">
-          <button className="icon-btn" disabled={idx <= 0} onClick={() => setK(keys[idx - 1])}>‹</button>
+          <button className="icon-btn" disabled={idx <= 0} onClick={() => setK(keys[idx - 1])} aria-label="Fatura anterior"><Ico name="back" size={20} stroke={2} /></button>
           <strong>Fatura de {monthLabel(k).toLowerCase()}</strong>
-          <button className="icon-btn" disabled={idx >= keys.length - 1} onClick={() => setK(keys[idx + 1])}>›</button>
+          <button className="icon-btn" disabled={idx >= keys.length - 1} onClick={() => setK(keys[idx + 1])} aria-label="Próxima fatura"><Ico name="chevron" size={20} stroke={2} /></button>
         </div>
         <div className="credit-card big" style={{ ['--bank' as any]: colorOf(c) }}>
-          <div className="cc-top"><span className={`status ${STATUS[inv.status].cls}`}>{STATUS[inv.status].label}</span><span>💳</span></div>
+          <div className="cc-top"><span className={`status ${STATUS[inv.status].cls}`}>{STATUS[inv.status].label}</span><Ico name="card" size={20} /></div>
           <div className="cc-mid"><span className="small">Total da fatura</span><span className="cc-value">{brl(inv.total)}</span></div>
           <div className="cc-bottom">
             <span>Fecha {fmtDay(inv.closes)} · vence {fmtDay(inv.due)}</span>
@@ -644,13 +646,13 @@ function CardView({ c, rows, accounts, fin, onEdit, onClose, onOpen, onAdd }: {
             <button className="btn primary block">Confirmar pagamento</button>
           </form>
         )}
-        <button className="btn soft block" onClick={() => onAdd(k)}>＋ Lançar nesta fatura</button>
+        <button className="btn soft block" onClick={() => onAdd(k)}><Ico name="plus" size={18} stroke={2.2} /> Lançar nesta fatura</button>
         <h4>{inv.items.length} lançamento{inv.items.length === 1 ? '' : 's'}</h4>
         {inv.items.length === 0 && <p className="muted small">Nenhuma compra nesta fatura.</p>}
         <div className="list">
           {inv.items.map((p) => (
             <button key={p.row.id + p.index} className="row" onClick={() => onOpen(p.row as unknown as Entry)}>
-              <span className="row-icon">{p.amount < 0 ? '↩️' : CAT_ICON[p.row.data?.category] || '📦'}</span>
+              <IconBox name={p.amount < 0 ? 'undo' : catIcon(p.row.data?.category)} />
               <span className="row-main">
                 <span className="row-title">{p.row.title}{p.total > 1 && <span className="muted"> · {p.index}/{p.total}</span>}</span>
                 <span className="row-sub">{whenLabel(p.row)}{p.row.data?.counterpart && p.row.data.counterpart !== UNKNOWN && ` · ${p.row.data.counterpart}`} <SourceTag source={p.row.source || 'app'} /></span>
@@ -686,7 +688,7 @@ function BudgetSheet({ rows, fin, onClose }: { rows: Row[]; fin: Fin; onClose: (
         <p className="muted small">Quanto você quer gastar, no máximo, por mês. Deixe vazio para não ter limite. Aviso aos 80% e quando passar de 100%.</p>
         {EXPENSE_CATS.map((c) => (
           <label key={c} className="inline-field budget-input">
-            <span>{CAT_ICON[c]} {c}</span>
+            <span><Ico name={catIcon(c)} size={16} /> {c}</span>
             <input inputMode="decimal" placeholder="sem limite" value={vals[c] || ''} onChange={(e) => setVals({ ...vals, [c]: e.target.value })} />
           </label>
         ))}

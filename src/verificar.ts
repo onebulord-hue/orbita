@@ -23,7 +23,7 @@ async function call(body: Record<string, unknown>) {
 }
 const showErr = (m: string) => { $('err').textContent = m; $('err').classList.toggle('hide', !m) }
 const done = (title: string, msg: string) => {
-  $('title').innerHTML = '<span class="ok">✅</span><br>' + title
+  $('title').innerHTML = '<span class="ok"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></span><br>' + title
   $('msg').textContent = msg
   ;['pwform', 'gbtn', 'err'].forEach((id) => $(id).classList.add('hide'))
   $('back').classList.remove('hide')

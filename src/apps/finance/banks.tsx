@@ -1,4 +1,5 @@
 import type { Entry } from '../../lib/entries'
+import { Ico } from '../../shell/icons'
 
 export const BANKS: { name: string; color: string; fg?: string }[] = [
   { name: 'Nubank', color: '#820ad1' },
@@ -26,7 +27,7 @@ export function BankBadge({ e, size = 38, icon }: { e?: Entry; size?: number; ic
   const b = bankOf(e?.data?.bank)
   return (
     <span className="bank-badge" style={{ width: size, height: size, background: colorOf(e), color: b.fg || '#fff', fontSize: size * 0.36 }}>
-      {icon || (e?.data?.bank === 'Carteira' ? '💵' : initials(e?.data?.bank || e?.title || '?'))}
+      {icon ? <Ico name={icon} size={Math.round(size * 0.52)} /> : e?.data?.bank === 'Carteira' ? <Ico name="cash" size={Math.round(size * 0.52)} /> : initials(e?.data?.bank || e?.title || '?')}
     </span>
   )
 }
@@ -50,7 +51,7 @@ export function SourcePicker({ accounts, cards, value, onChange, allowCards = tr
         ))}
         {allowCards && cards.map((c) => (
           <button type="button" key={c.id} className={`chip src ${value?.id === c.id ? 'on' : ''}`} onClick={() => onChange(value?.id === c.id ? null : { type: 'card', id: c.id })}>
-            <BankBadge e={c} size={20} icon="💳" /> {c.title}
+            <BankBadge e={c} size={20} icon="card" /> {c.title}
           </button>
         ))}
       </div>
