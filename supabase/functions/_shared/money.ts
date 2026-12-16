@@ -431,7 +431,11 @@ export type Draft = {
   time?: string // HH:MM (opcional)
   from_account_id?: string
   to_account_id?: string
+  invoice?: string // YYYY-MM do vencimento: põe o valor exato direto nessa fatura do cartão (uma parcela)
 }
+
+/** Regra: só compra no cartão de crédito pode ter data futura (ou fatura escolhida), e vale só para uma fatura, com uma parcela. */
+export const isFutureCard = (d: Draft, today = todayBRT()) => d.kind === 'expense' && !!d.card_id && (!!d.invoice || (!!d.day && d.day > today))
 
 export const EXPENSE_METHODS = ['Pix', 'Débito', 'Boleto', 'Dinheiro']
 export const INCOME_METHODS = ['Pix', 'Transferência', 'Depósito', 'Dinheiro']
@@ -451,12 +455,16 @@ export function missingFields(d: Draft, rows: Row[] = [], today = todayBRT()): s
     if (d.kind === 'income' && d.card_id) miss.push('uma conta (entrada não cai no cartão de crédito)')
     const isWallet = rows.find((r) => r.id === d.account_id)?.data?.bank === 'Carteira'
     if ((d.kind === 'expense' || d.kind === 'income') && d.account_id && !d.method && !isWallet) miss.push(d.kind === 'income' ? 'como recebeu (Pix, transferência, depósito, dinheiro)' : 'como pagou (Pix, débito, boleto, dinheiro)')
-    if (d.kind === 'expense' && d.card_id && !(n(d.installments) >= 1)) miss.push('parcelas (1 = à vista)')
+    if (d.kind === 'expense' && d.card_id && !(n(d.installments) >= 1) && !isFutureCard(d, today)) miss.push('parcelas (1 = à vista)')
+    if (isFutureCard(d, today) && n(d.installments) > 1) miss.push('parcelas = 1 (com data futura ou fatura escolhida o lançamento vale só para aquela fatura; para dividir, lance o valor de cada fatura separado)')
+    if (d.invoice && !(d.kind === 'expense' && d.card_id)) miss.push('um cartão de crédito (fatura escolhida só vale para compra no cartão)')
+    if (d.invoice && !/^\d{4}-(0[1-9]|1[0-2])$/.test(d.invoice)) miss.push('fatura no formato AAAA-MM (mês do vencimento)')
     if (!d.counterpart?.trim()) miss.push(d.kind === 'income' ? 'quem mandou (ou "Não sei")' : d.kind === 'refund' ? 'quem devolveu (ou "Não sei")' : 'onde/para quem (ou "Não sei")')
   }
   if (!d.day) miss.push('dia')
-  else if (d.day > today) miss.push('um dia que já passou (lançamento não pode ser no futuro)')
-  if (d.day && d.day !== today && !d.period && !d.time) miss.push('turno (madrugada, manhã, tarde, noite ou "não lembro")')
+  else if (!/^\d{4}-\d{2}-\d{2}$/.test(d.day) || Number.isNaN(Date.parse(`${d.day}T12:00:00-03:00`))) miss.push('dia válido no formato AAAA-MM-DD')
+  else if (d.day > today && !(d.kind === 'expense' && d.card_id)) miss.push('um dia que já passou (só compra no cartão de crédito pode ter data futura)')
+  if (d.day && d.day < today && !d.period && !d.time) miss.push('turno (madrugada, manhã, tarde, noite ou "não lembro")')
   return miss
 }
 
@@ -476,6 +484,8 @@ export function draftToRow(d: Draft, rows: Row[]): NewRow {
     data.method = 'Crédito'
     if (card) data.invoice = invoiceFor(w.iso, card)
     if (d.kind === 'expense') data.installments = Math.max(1, Math.min(48, n(d.installments) || 1))
+    if (d.kind === 'expense' && d.invoice) data.invoice = d.invoice
+    if (isFutureCard(d)) { data.installments = 1; data.scheduled = true }
   } else {
     data.account_id = d.account_id
     const acct = rows.find((r) => r.id === d.account_id)
@@ -488,7 +498,8 @@ export function draftToRow(d: Draft, rows: Row[]): NewRow {
 export function findDuplicates(rows: Row[], row: NewRow, ignoreId?: string) {
   const day = dayOf(row.occurred_at)
   const src = (r: { data: Record<string, any> }) => r.data?.card_id || r.data?.account_id || `${r.data?.from_account_id}>${r.data?.to_account_id}`
-  return rows.filter((r) => r.id !== ignoreId && r.kind === row.kind && Math.abs(n(r.amount) - n(row.amount)) < 0.005 && dayOf(r.occurred_at) === day && src(r) === src(row))
+  const sameInvoice = (r: Row) => row.kind === 'expense' && !!row.data?.card_id && (row.data?.scheduled || r.data?.scheduled) && r.data?.invoice === row.data?.invoice
+  return rows.filter((r) => r.id !== ignoreId && r.kind === row.kind && Math.abs(n(r.amount) - n(row.amount)) < 0.005 && src(r) === src(row) && (dayOf(r.occurred_at) === day || sameInvoice(r)))
 }
 
 /**
@@ -529,6 +540,7 @@ export function analyze(rows: Row[], row: NewRow, ignoreId?: string, today = tod
           : `Entra na fatura de ${monthName(k)} do ${card.title} (fecha ${shortDay(dates.closes)}, vence ${shortDay(dates.due)}).`)
       }
       effects.push(`Fatura de ${monthName(k)}: ${money(inv0?.total || 0)} → ${money(inv1.total)}`)
+      if (d.scheduled) effects.push(`Lançamento futuro: vale só para a fatura de ${monthName(k)} (uma parcela).`)
       if (k < openInvoiceKey(card, today)) {
         warnings.push(`A fatura de ${monthName(k)} já fechou${inv0?.status === 'paga' ? ' e estava paga' : ''}. A compra foi somada a ela; confira no app do banco se caiu mesmo nessa fatura.`)
       }

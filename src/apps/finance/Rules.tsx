@@ -18,7 +18,7 @@ const SECTIONS: [string, string[]][] = [
   ]],
   ['🕒 Dia e turno', [
     'Padrão é “Agora”. Esqueceu de lançar? Escolha Ontem, Anteontem ou outro dia e o turno: madrugada (0h às 6h), manhã (6h às 12h), tarde (12h às 18h) ou noite (18h às 24h). Se souber a hora, coloque a hora exata.',
-    'Não existe lançamento no futuro. O que ainda vai vencer fica em Gastos fixos e Assinaturas.',
+    'Só o cartão de crédito aceita data futura: a compra cai na fatura certa pelo dia de fechamento e vale só para aquela fatura, com uma parcela. Em conta não existe lançamento no futuro; o que ainda vai vencer fica em Gastos fixos e Assinaturas.',
   ]],
   ['💳 Faturas', [
     'A fatura tem o nome do mês em que vence. Comprou no dia do fechamento ou depois? Vai para a próxima.',

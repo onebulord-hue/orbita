@@ -2,7 +2,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import {
   EXPENSE_METHODS, INCOME_METHODS, UNKNOWN, accountBalance, addDays, addMonths, analyze, budgetStatus, cardAvailable, cardInvoices, cardUsed, dayOf,
-  draftToRow, findByName, invoiceOf, missingFields, monthName, monthOf, monthSummary, monthlyCost, nextCharge, openInvoiceKey, overview,
+  draftToRow, findByName, invoiceDates, invoiceOf, missingFields, monthName, monthOf, monthSummary, monthlyCost, nextCharge, openInvoiceKey, overview,
   pendings, r2, recurringState, todayBRT, whenLabel, type Card, type Draft, type Invoice, type Row,
 } from '../_shared/money.ts'
 
@@ -20,8 +20,8 @@ const FIN_CAT: Record<string, string> = {
   'Internet / TV': 'Contas', Transporte: 'Transporte', Saúde: 'Saúde', Seguros: 'Contas', 'Empréstimo / Financiamento': 'Contas', Impostos: 'Contas',
 }
 const WHEN = {
-  data: S('Dia: "hoje", "ontem", "anteontem" ou YYYY-MM-DD. Nunca no futuro.'),
-  turno: S('"agora" (só para hoje, acabou de acontecer), "madrugada" (0-6h), "manha" (6-12h), "tarde" (12-18h), "noite" (18-24h) ou "nao_lembro". Se o usuário não disse e não foi agora, PERGUNTE.', { enum: ['agora', 'madrugada', 'manha', 'tarde', 'noite', 'nao_lembro'] }),
+  data: S('Dia: "hoje", "ontem", "anteontem" ou YYYY-MM-DD (ano-mês-dia). Só compra no CARTÃO DE CRÉDITO pode ter data futura: ela cai na fatura certa pelo dia de fechamento do cartão e vale só para aquela fatura, com 1 parcela.'),
+  turno: S('"agora" (só para hoje, acabou de acontecer), "madrugada" (0-6h), "manha" (6-12h), "tarde" (12-18h), "noite" (18-24h) ou "nao_lembro". Se o usuário não disse e não foi agora, PERGUNTE (dia passado). Data futura não precisa de turno.', { enum: ['agora', 'madrugada', 'manha', 'tarde', 'noite', 'nao_lembro'] }),
   hora: S('Hora exata HH:MM, se o usuário souber (opcional)'),
 }
 const REC = { tipo: S('assinatura (streaming, plano de celular como TIM, apps) ou gasto_fixo (aluguel, luz, água, financiamento…)', { enum: ['assinatura', 'gasto_fixo'] }) }
@@ -31,7 +31,8 @@ const LANC = {
   categoria: S(`Gasto e estorno: ${EXP_CATS}. Entrada: ${INC_CATS}.`),
   conta_ou_cartao: S('Exatamente de onde saiu / para onde foi, com o nome de listar_contas_e_cartoes. Use "Cartão X" para crédito e o nome da conta para Pix/débito/boleto/dinheiro. Se o usuário só disse o banco e ele tem conta E cartão nesse banco, PERGUNTE qual.'),
   forma: S('Obrigatório quando é CONTA (não cartão; na Carteira é sempre dinheiro). Gasto: Pix, Débito, Boleto, Dinheiro. Entrada: Pix, Transferência, Depósito, Dinheiro.'),
-  parcelas: N('Só no cartão: número de parcelas (1 = à vista). Obrigatório no cartão.'),
+  parcelas: N('Só no cartão: número de parcelas (1 = à vista). Obrigatório no cartão, exceto com data futura ou fatura (aí é sempre 1).'),
+  fatura: S('Só compra no cartão: YYYY-MM do VENCIMENTO da fatura onde o valor entra exato, numa parcela só (ex.: lançar o valor de cada fatura mês a mês sem parcelar). Sem data, usa um dia dentro do ciclo dessa fatura.'),
   quem: S('Gasto: onde comprou / para quem pagou. Entrada: quem mandou. Estorno: quem devolveu. Se o usuário não souber, use "Não sei" (vira pendência). PERGUNTE se ele não disse.'),
   ...WHEN,
   confirmar_repetido: B('Só true depois que o usuário confirmar que NÃO é repetido, quando o servidor avisar que parece repetido.'),
@@ -40,8 +41,8 @@ const LANC = {
 export const FIN_TOOLS = [
   {
     name: 'registrar_transacao',
-    description: 'Registra um GASTO (despesa), uma ENTRADA (receita) ou um ESTORNO (dinheiro de uma compra que voltou). Todas as informações são obrigatórias: se faltar algo, PERGUNTE ao usuário antes (o servidor recusa e lista o que falta). Compra no cartão entra na hora na fatura certa. Para dinheiro entre contas do próprio usuário use transferir_entre_contas (não é entrada nem gasto). Depois de salvar, conte ao usuário os "efeitos" e os "avisos".',
-    inputSchema: { type: 'object', properties: { tipo: S('despesa, receita ou estorno', { enum: ['despesa', 'receita', 'estorno'] }), ...LANC }, required: ['tipo', 'valor', 'descricao', 'categoria', 'conta_ou_cartao', 'quem', 'data', 'turno'] },
+    description: 'Registra um GASTO (despesa), uma ENTRADA (receita) ou um ESTORNO (dinheiro de uma compra que voltou). Todas as informações são obrigatórias: se faltar algo, PERGUNTE ao usuário antes (o servidor recusa e lista o que falta). Compra no cartão entra na hora na fatura certa. No cartão de crédito dá para lançar compra ou fatura FUTURA: use data futura (cai na fatura pelo dia de fechamento) ou fatura=AAAA-MM com o valor exato daquela fatura; vale só para aquela fatura, com 1 parcela. Para dinheiro entre contas do próprio usuário use transferir_entre_contas (não é entrada nem gasto). Depois de salvar, conte ao usuário os "efeitos" e os "avisos".',
+    inputSchema: { type: 'object', properties: { tipo: S('despesa, receita ou estorno', { enum: ['despesa', 'receita', 'estorno'] }), ...LANC }, required: ['tipo', 'valor', 'descricao', 'categoria', 'conta_ou_cartao', 'quem'] },
   },
   {
     name: 'transferir_entre_contas',
@@ -156,6 +157,14 @@ function parseDay(v?: string) {
   if (m) { const y = m[3] ? (m[3].length === 2 ? `20${m[3]}` : m[3]) : today.slice(0, 4); return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` }
   throw new Ask(`Data "${v}" não entendida. Use hoje, ontem, anteontem ou AAAA-MM-DD.`)
 }
+function parseInvoice(v?: string) {
+  if (!v) return undefined
+  const t = String(v).trim()
+  const a = t.match(/^(\d{4})-(\d{1,2})$/), b = t.match(/^(\d{1,2})\/(\d{4})$/)
+  const [y, m] = a ? [a[1], a[2]] : b ? [b[2], b[1]] : []
+  if (!y || Number(m) < 1 || Number(m) > 12) throw new Ask(`Fatura "${v}" não entendida. Use AAAA-MM do mês do vencimento (ex.: 2027-03).`)
+  return `${y}-${m.padStart(2, '0')}`
+}
 function parsePeriod(v?: string) {
   if (!v) return undefined
   const t = norm(String(v)).replace(/\s+/g, '_')
@@ -234,11 +243,11 @@ async function run(db: SupabaseClient, user_id: string, name: string, a: any): P
     if (miss.length) throw new Ask(`Faltam informações: ${miss.join('; ')}.`)
     const row = draftToRow(d, rows)
     const orig = editId ? rows.find((r) => r.id === editId) : undefined
-    if (orig && row.data.card_id && row.data.card_id === orig.data?.card_id && dayOf(row.occurred_at) === dayOf(orig.occurred_at) && orig.data?.invoice) row.data.invoice = orig.data.invoice
+    if (orig && !d.invoice && row.data.card_id && row.data.card_id === orig.data?.card_id && dayOf(row.occurred_at) === dayOf(orig.occurred_at) && orig.data?.invoice) row.data.invoice = orig.data.invoice
     row.data = { ...keep, ...row.data }
     const fx = analyze(rows, row, editId)
     if (fx.duplicates.length && !confirm) {
-      throw new Ask(`Parece repetido: já existe ${fx.duplicates.map((x) => `"${x.title || x.data?.category}" de R$ ${x.amount} em ${whenLabel(x)}`).join(', ')}. Confirme com o usuário se é outro lançamento; se for, repita com confirmar_repetido=true.`)
+      throw new Ask(`Parece repetido: já existe ${fx.duplicates.map((x) => `"${x.title || x.data?.category}" de R$ ${x.amount} em ${whenLabel(x)}${x.data?.invoice ? ` (fatura ${x.data.invoice})` : ''}`).join(', ')}. Confirme com o usuário se é outro lançamento; se for, repita com confirmar_repetido=true.`)
     }
     const saved = editId ? await update(editId, row) : await insert('finance', row)
     return { ok: true, id: saved.id, salvo: brief(saved), efeitos: fx.effects, avisos: fx.warnings }
@@ -246,6 +255,13 @@ async function run(db: SupabaseClient, user_id: string, name: string, a: any): P
   const draftFrom = (x: any, base: Partial<Draft> = {}): Draft => {
     const kind = (x.tipo ? ({ despesa: 'expense', gasto: 'expense', receita: 'income', entrada: 'income', estorno: 'refund' } as Record<string, any>)[norm(x.tipo)] : base.kind) || 'expense'
     const src = x.conta_ou_cartao ? resolve(String(x.conta_ou_cartao), kind !== 'income') : { account_id: base.account_id, card_id: base.card_id }
+    const invoice = x.fatura !== undefined ? parseInvoice(x.fatura) : base.invoice
+    let day = x.data !== undefined ? parseDay(x.data) : base.day, period = x.turno !== undefined ? parsePeriod(x.turno) : base.period
+    const card = cards.find((c) => c.id === src.card_id)
+    if (invoice && card && x.fatura !== undefined && x.data === undefined) {
+      day = addDays(invoiceDates(invoice, card).closes, -1) // um dia dentro do ciclo dessa fatura
+      if (x.turno === undefined) period = 'nao_lembro'
+    }
     return {
       ...base, kind,
       amount: x.valor !== undefined ? Math.abs(Number(x.valor)) : base.amount,
@@ -255,8 +271,7 @@ async function run(db: SupabaseClient, user_id: string, name: string, a: any): P
       method: x.forma !== undefined ? parseMethod(x.forma, kind) : src.card_id ? undefined : base.method,
       installments: x.parcelas !== undefined ? Number(x.parcelas) : src.card_id ? base.installments : undefined,
       counterpart: x.quem !== undefined ? (/^n[aã]o sei$/i.test(String(x.quem).trim()) ? UNKNOWN : String(x.quem)) : base.counterpart,
-      day: x.data !== undefined ? parseDay(x.data) : base.day,
-      period: x.turno !== undefined ? parsePeriod(x.turno) : base.period,
+      day, period, invoice,
       time: x.hora ?? (x.turno !== undefined ? undefined : base.time),
     }
   }

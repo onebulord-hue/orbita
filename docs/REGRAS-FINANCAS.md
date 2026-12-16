@@ -46,7 +46,12 @@ Detalhes:
   - Não lembro
 
   Se souber, informe a hora exata.
-- **Não existe lançamento no futuro.** O que vai acontecer fica em Gastos fixos ou Assinaturas.
+- **Só o cartão de crédito aceita data futura.** Compra ou fatura futura (data AAAA-MM-DD) cai na fatura certa pelo dia de
+  fechamento do cartão e vale só para aquela fatura, com uma parcela. Também dá para escolher a fatura (AAAA-MM do vencimento)
+  e lançar o valor exato dela, mês a mês, sem parcelar. Em conta (Pix, débito, dinheiro) não existe lançamento no futuro:
+  o que vai acontecer fica em Gastos fixos ou Assinaturas.
+- **Repetido:** mesmo valor no mesmo dia e na mesma conta/cartão, ou (lançamento futuro) mesmo valor na mesma fatura,
+  gera um aviso; você confirma se é outro lançamento.
 - **Compra antiga no cartão** cai na fatura da data da compra, não da data em que você lançou.
   Se essa fatura já fechou ou foi paga, o app avisa para conferir com o banco.
 

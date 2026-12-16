@@ -72,7 +72,9 @@ t('campos obrigatórios', () => {
   assert.ok(M.missingFields({ kind: 'expense', amount: 10, title: 'x', category: 'Outros', account_id: 'A', counterpart: 'y', day: TODAY }, [acc('A') as any], TODAY).some((m) => m.includes('como pagou')))
   assert.deepEqual(M.missingFields({ kind: 'expense', amount: 10, title: 'x', category: 'Outros', account_id: 'W', counterpart: 'y', day: TODAY }, [acc('W', 0, 'Carteira') as any], TODAY), [], 'carteira = dinheiro')
   assert.ok(M.missingFields({ kind: 'income', amount: 10, title: 'x', category: 'Outros', card_id: 'cc', counterpart: 'y', day: TODAY }, [], TODAY).some((m) => m.includes('cartão')))
-  assert.ok(M.missingFields({ kind: 'expense', amount: 10, title: 'x', category: 'Outros', card_id: 'cc', installments: 1, counterpart: 'y', day: '2026-12-20' }, [], TODAY).some((m) => m.includes('futuro')))
+  assert.deepEqual(M.missingFields({ kind: 'expense', amount: 10, title: 'x', category: 'Outros', card_id: 'cc', counterpart: 'y', day: '2027-03-20' }, [], TODAY), [], 'cartão aceita data futura sem turno nem parcelas')
+  assert.ok(M.missingFields({ kind: 'expense', amount: 10, title: 'x', category: 'Outros', account_id: 'W', counterpart: 'y', day: '2026-12-20' }, [acc('W', 0, 'Carteira') as any], TODAY).some((m) => m.includes('futura')), 'conta não aceita futuro')
+  assert.ok(M.missingFields({ kind: 'expense', amount: 10, title: 'x', category: 'Outros', card_id: 'cc', installments: 3, counterpart: 'y', day: '2027-03-20' }, [], TODAY).some((m) => m.includes('parcelas = 1')))
   assert.ok(M.missingFields({ kind: 'transfer', amount: 10, from_account_id: 'A', to_account_id: 'A', day: TODAY }, [], TODAY).some((m) => m.includes('mesma')))
 })
 t('turnos e hora', () => {
@@ -114,5 +116,17 @@ t('visão geral: livre de verdade e previsão', () => {
   const o = M.overview(rows, rec as any, TODAY)
   assert.equal(o.owed, 200); assert.equal(o.future, 100); assert.equal(o.free, 800)
   assert.equal(o.forecast.end, 1000 - 100 - 400)
+})
+t('data futura e fatura escolhida no cartão', () => {
+  const rows: any[] = [card]
+  const f = M.draftToRow({ kind: 'expense', amount: 850, title: 'Fatura', category: 'Outros', card_id: 'cc', counterpart: 'Nubank', day: '2027-03-03' }, rows)
+  assert.equal(f.data.invoice, '2027-04', 'no dia do fechamento vai para a próxima'); assert.equal(f.data.installments, 1); assert.equal(f.data.scheduled, true)
+  const g = M.draftToRow({ kind: 'expense', amount: 700, title: 'Fatura', category: 'Outros', card_id: 'cc', counterpart: 'Nubank', day: '2027-03-02', invoice: '2027-05' }, rows)
+  assert.equal(g.data.invoice, '2027-05', 'fatura escolhida ganha')
+  const saved = { id: 'x1', ...f } as any
+  assert.equal(M.findDuplicates([card, saved] as any, M.draftToRow({ kind: 'expense', amount: 850, title: 'Fatura', category: 'Outros', card_id: 'cc', counterpart: 'Nubank', day: '2027-04-10' }, rows)).length, 0, 'outra fatura não é repetido')
+  const same = M.draftToRow({ kind: 'expense', amount: 850, title: 'Fatura', category: 'Outros', card_id: 'cc', counterpart: 'Nubank', day: '2027-03-20' }, rows)
+  assert.equal(M.findDuplicates([card, saved] as any, same).length, 1, 'mesmo valor na mesma fatura avisa')
+  assert.equal(M.cardInvoices([card, saved] as any, card, TODAY).find((i) => i.key === '2027-04')!.total, 850)
 })
 console.log(`${ok} testes passaram`)
