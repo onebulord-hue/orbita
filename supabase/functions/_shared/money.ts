@@ -385,6 +385,61 @@ export function recurringState(item: Row, finRows: Row[], month: string, today =
   return { state, paid, dueDate, dueThisMonth }
 }
 
+/* ------------------------------------------------------------------ dólar e cobrança automática */
+
+/** IOF de compra internacional no cartão (opcional por item: data.iof) */
+export const IOF_INTL = 0.035
+/** categorias de assinatura / gasto fixo → categoria em Finanças */
+export const FIN_CAT: Record<string, string> = {
+  Streaming: 'Assinaturas', Música: 'Assinaturas', 'Celular / Internet': 'Contas', 'Apps / Software': 'Assinaturas', Nuvem: 'Assinaturas', Jogos: 'Lazer',
+  Academia: 'Saúde', Educação: 'Educação', 'Clube / Delivery': 'Assinaturas', Moradia: 'Moradia', Energia: 'Contas', Água: 'Contas', Gás: 'Contas',
+  'Internet / TV': 'Contas', Transporte: 'Transporte', Saúde: 'Saúde', Seguros: 'Contas', 'Empréstimo / Financiamento': 'Contas', Impostos: 'Contas',
+}
+export const isUSD = (it: Row) => it.data?.currency === 'USD'
+/**
+ * Valor em reais de uma assinatura/gasto fixo. Em dólar: valor × cotação (+ IOF se marcado).
+ * Sem cotação informada usa a última guardada no item (data.fx_rate, atualizada todo dia).
+ */
+export function itemBRL(it: Row, rate?: number) {
+  if (!isUSD(it)) return n(it.amount)
+  const fx = rate || n(it.data?.fx_rate)
+  return r2(n(it.amount) * fx * (it.data?.iof ? 1 + IOF_INTL : 1))
+}
+export const itemMonthlyBRL = (it: Row, rate?: number) => monthlyCost(itemBRL(it, rate), it.data?.cycle)
+
+/**
+ * Regra da cobrança automática: item ativo com data.auto, vencimento do mês já chegou (hoje ou antes),
+ * ainda sem pagamento e sem "não cobrado", e o vencimento é depois de ligar o automático (data.auto_since).
+ */
+export function autoChargeDue(it: Row, finRows: Row[], today = todayBRT()) {
+  if (!it.data?.auto || it.data?.active === false) return null
+  if (!it.data?.card_id && !it.data?.account_id) return null
+  const st = recurringState(it, finRows, today.slice(0, 7), today)
+  if (st.state !== 'hoje' && st.state !== 'atrasado') return null
+  if (it.data?.auto_since && st.dueDate < it.data.auto_since) return null
+  return st
+}
+
+/** O gasto que a cobrança automática lança em Finanças (no cartão entra na fatura do dia do vencimento). */
+export function autoChargeRow(it: Row, app: string, finRows: Row[], rate: number | undefined, today = todayBRT()): NewRow | null {
+  const st = autoChargeDue(it, finRows, today)
+  if (!st) return null
+  if (isUSD(it) && !(rate! > 0)) return null
+  const amount = itemBRL(it, rate)
+  if (!(amount > 0)) return null
+  const day = st.dueDate
+  const row = draftToRow({
+    kind: 'expense', amount, title: it.title || '', category: FIN_CAT[it.data?.category] || 'Outros',
+    card_id: it.data?.card_id, account_id: it.data?.account_id, method: it.data?.account_id ? 'Débito' : undefined,
+    installments: 1, counterpart: it.title || '', day, period: day === today ? 'agora' : 'nao_lembro',
+  }, finRows)
+  row.data = {
+    ...row.data, recurring_app: app, recurring_id: it.id, ref_month: today.slice(0, 7), auto_charged: true,
+    ...(isUSD(it) ? { fx: { currency: 'USD', amount: n(it.amount), rate, iof: !!it.data?.iof } } : {}),
+  }
+  return row
+}
+
 /* ------------------------------------------------------------------ visão geral */
 
 /**
@@ -409,7 +464,7 @@ export function overview(rows: Row[], recItems: Row[] = [], today = todayBRT()) 
   for (const it of recItems) {
     if (it.data?.card_id) continue // no cartão vai para a fatura
     const st = recurringState(it, rows, month, today)
-    if (st.state === 'atrasado' || st.state === 'hoje' || st.state === 'em_breve') recurringLeft += n(it.amount)
+    if (st.state === 'atrasado' || st.state === 'hoje' || st.state === 'em_breve') recurringLeft += itemBRL(it)
   }
   return {
     inAccounts, owed: r2(owed), future: r2(future), free: r2(inAccounts - owed),
@@ -444,9 +499,11 @@ export function pendings(rows: Row[], recItems: Row[] = [], today = todayBRT()):
   }
   for (const it of recItems) {
     const st = recurringState(it, rows, today.slice(0, 7), today)
+    // automático: só vira pendência se passou um dia e não foi lançado (ex.: sem cotação)
+    if (it.data?.auto && st.dueDate >= addDays(today, -1)) continue
     if (st.state === 'atrasado' || st.state === 'hoje') {
       const src = name(it.data?.card_id || it.data?.account_id)
-      out.push({ type: 'cobranca', id: it.id, app: it.app, title: `${it.title}: a cobrança já saiu?`, detail: `${st.state === 'hoje' ? 'Vence hoje' : `Venceu ${shortDay(st.dueDate)}`} · ${money(n(it.amount))}${src ? ` · ${src}` : ''}`, amount: n(it.amount) })
+      out.push({ type: 'cobranca', id: it.id, app: it.app, title: `${it.title}: a cobrança já saiu?`, detail: `${st.state === 'hoje' ? 'Vence hoje' : `Venceu ${shortDay(st.dueDate)}`} · ${money(itemBRL(it))}${src ? ` · ${src}` : ''}`, amount: itemBRL(it) })
     }
   }
   for (const a of rows.filter((r) => r.kind === 'account' && !isArchived(r))) {

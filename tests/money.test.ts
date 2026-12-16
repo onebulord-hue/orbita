@@ -142,4 +142,21 @@ t('extrato: parcelas no mês certo, estorno abate gasto, transferência não con
   assert.equal(M.statement([p] as any, '2026-11-30', '2026-11-30')[0].index, 2, 'parcela de 31/10 cai em 30/11')
   assert.equal(M.statementTotals(M.statement([p, old] as any, '2026-11-01', '2026-11-30')).expense, M.monthSummary([p, old] as any, '2026-11').expense)
 })
+t('assinatura em dólar: cobrança automática no dia com a cotação, uma vez por mês', () => {
+  const santander = { id: 'cs', kind: 'card', title: 'Cartão Santander', amount: null, data: { closing_day: 24, due_day: 31 }, occurred_at: iso('2026-01-01') }
+  const it = { id: 'claude', kind: 'item', app: 'subscriptions', title: 'Claude', amount: 20, occurred_at: iso('2026-12-01'),
+    data: { currency: 'USD', auto: true, auto_since: '2026-12-01', category: 'Apps / Software', cycle: 'mensal', day: 15, card_id: 'cs', active: true, fx_rate: 5.5 } } as any
+  const rows: any[] = [santander]
+  assert.equal(M.autoChargeRow(it, 'subscriptions', rows, 5.79, '2026-12-14'), null, 'antes do dia não cobra')
+  const r = M.autoChargeRow(it, 'subscriptions', rows, 5.79, '2026-12-15')!
+  assert.equal(r.amount, 115.8); assert.equal(r.data.card_id, 'cs'); assert.equal(r.data.invoice, '2026-12'); assert.equal(r.data.fx.rate, 5.79)
+  assert.equal(r.data.category, 'Assinaturas'); assert.equal(r.data.ref_month, '2026-12')
+  const saved = { ...r, id: 'x1' }
+  assert.equal(M.autoChargeRow(it, 'subscriptions', [santander, saved] as any, 5.8, '2026-12-16'), null, 'um por mês')
+  assert.equal(M.autoChargeRow(it, 'subscriptions', rows, undefined, '2026-12-15'), null, 'sem cotação não lança')
+  assert.equal(M.itemBRL({ ...it, data: { ...it.data, iof: true } }, 5), 103.5)
+  assert.equal(M.itemBRL(it), 110, 'usa a última cotação guardada')
+  assert.equal(M.autoChargeRow({ ...it, data: { ...it.data, auto_since: '2026-12-16' } }, 'subscriptions', rows, 5.79, '2026-12-20'), null, 'não cobra mês que venceu antes de ligar')
+  assert.equal(M.pendings(rows, [it], '2026-12-15').filter((p) => p.type === 'cobranca').length, 0, 'automático não vira pendência no dia')
+})
 console.log(`${ok} testes passaram`)

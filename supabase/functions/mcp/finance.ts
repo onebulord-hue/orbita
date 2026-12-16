@@ -2,9 +2,10 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import {
   EXPENSE_METHODS, INCOME_METHODS, UNKNOWN, accountBalance, addDays, addMonths, analyze, budgetStatus, cardAvailable, cardInvoices, cardUsed, dayOf,
-  draftToRow, findByName, invoiceDates, invoiceOf, missingFields, monthName, monthOf, monthSummary, monthlyCost, nextCharge, openInvoiceKey, overview,
-  pendings, r2, recurringState, todayBRT, whenLabel, type Card, type Draft, type Invoice, type Row,
+  draftToRow, findByName, invoiceDates, invoiceOf, missingFields, monthName, monthOf, monthSummary, nextCharge, openInvoiceKey, overview,
+  pendings, r2, recurringState, todayBRT, whenLabel, FIN_CAT, isUSD, itemBRL, itemMonthlyBRL, type Card, type Draft, type Invoice, type Row,
 } from '../_shared/money.ts'
+import { usdRate } from '../_shared/fx.ts'
 
 const S = (description: string, extra: Record<string, unknown> = {}) => ({ type: 'string', description, ...extra })
 const N = (description: string) => ({ type: 'number', description })
@@ -14,11 +15,6 @@ const EXP_CATS = 'Alimentação, Mercado, Transporte, Moradia, Contas, Saúde, L
 const INC_CATS = 'Salário, Freela, Vendas, Investimentos, Presente, Outros'
 const SUB_CATS = 'Streaming, Música, Celular / Internet, Apps / Software, Nuvem, Jogos, Academia, Educação, Clube / Delivery, Outros'
 const FIX_CATS = 'Moradia, Energia, Água, Gás, Internet / TV, Transporte, Educação, Saúde, Seguros, Empréstimo / Financiamento, Impostos, Outros'
-const FIN_CAT: Record<string, string> = {
-  Streaming: 'Assinaturas', Música: 'Assinaturas', 'Celular / Internet': 'Contas', 'Apps / Software': 'Assinaturas', Nuvem: 'Assinaturas', Jogos: 'Lazer',
-  Academia: 'Saúde', Educação: 'Educação', 'Clube / Delivery': 'Assinaturas', Moradia: 'Moradia', Energia: 'Contas', Água: 'Contas', Gás: 'Contas',
-  'Internet / TV': 'Contas', Transporte: 'Transporte', Saúde: 'Saúde', Seguros: 'Contas', 'Empréstimo / Financiamento': 'Contas', Impostos: 'Contas',
-}
 const WHEN = {
   data: S('Dia: "hoje", "ontem", "anteontem" ou YYYY-MM-DD (ano-mês-dia). Só compra no CARTÃO DE CRÉDITO pode ter data futura: ela cai na fatura certa pelo dia de fechamento do cartão e vale só para aquela fatura, com 1 parcela.'),
   turno: S('"agora" (só para hoje, acabou de acontecer), "madrugada" (0-6h), "manha" (6-12h), "tarde" (12-18h), "noite" (18-24h) ou "nao_lembro". Se o usuário não disse e não foi agora, PERGUNTE (dia passado). Data futura não precisa de turno.', { enum: ['agora', 'madrugada', 'manha', 'tarde', 'noite', 'nao_lembro'] }),
@@ -117,11 +113,14 @@ export const FIN_TOOLS = [
       ...REC, nome: S('Ex.: Netflix, Plano TIM, Aluguel'), valor: N('Valor por cobrança'), categoria: S('Uma das categorias'),
       ciclo: S('mensal ou anual', { enum: ['mensal', 'anual'] }), dia: N('Dia da cobrança/vencimento'), mes: N('Mês (1-12), se for anual'),
       cobrado_em: S('Cartão ou conta onde é cobrado'),
+      moeda: S('BRL (padrão) ou USD, para assinaturas cobradas em dólar (ex.: Claude US$ 20). Em USD o valor é em dólar.', { enum: ['BRL', 'USD'] }),
+      automatico: B('true = no dia da cobrança o Órbita lança o gasto sozinho no cartão/conta (em USD, com a cotação do dólar do dia). Padrão: false.'),
+      iof: B('Só para USD: somar IOF de compra internacional (3,5%) ao valor em reais. Padrão: false.'),
     }, required: ['tipo', 'nome', 'valor', 'categoria', 'ciclo', 'dia', 'cobrado_em'] },
   },
   {
     name: 'listar_recorrentes',
-    description: 'Assinaturas ou gastos fixos com valor, onde é cobrado, situação no mês (pago, atrasado, vence hoje, não cobrado), próxima cobrança e totais.',
+    description: 'Assinaturas ou gastos fixos com valor (em dólar: valor em US$ e em reais pela cotação de hoje), se é automático, onde é cobrado, situação no mês (pago, atrasado, vence hoje, não cobrado), próxima cobrança e totais.',
     inputSchema: { type: 'object', properties: { ...REC, incluir_cancelados: { type: 'boolean' } }, required: ['tipo'] },
   },
   {
@@ -137,7 +136,10 @@ export const FIN_TOOLS = [
     name: 'alterar_recorrente',
     description: 'Altera, cancela/pausa (ativo=false) ou reativa uma assinatura/gasto fixo.',
     inputSchema: { type: 'object', properties: {
-      ...REC, nome: S('Nome atual'), ativo: { type: 'boolean' }, novo_valor: N('Novo valor'), novo_dia: N('Novo dia'), cobrado_em: S('Novo cartão/conta'), novo_nome: S('Novo nome'),
+      ...REC, nome: S('Nome atual'), ativo: { type: 'boolean' }, novo_valor: N('Novo valor (na moeda do item)'), novo_dia: N('Novo dia'), cobrado_em: S('Novo cartão/conta'), novo_nome: S('Novo nome'),
+      moeda: S('BRL (padrão) ou USD, para assinaturas cobradas em dólar (ex.: Claude US$ 20). Em USD o valor é em dólar.', { enum: ['BRL', 'USD'] }),
+      automatico: B('true = no dia da cobrança o Órbita lança o gasto sozinho no cartão/conta (em USD, com a cotação do dólar do dia). Padrão: false.'),
+      iof: B('Só para USD: somar IOF de compra internacional (3,5%) ao valor em reais. Padrão: false.'),
     }, required: ['tipo', 'nome'] },
   },
 ]
@@ -435,22 +437,31 @@ async function run(db: SupabaseClient, user_id: string, name: string, a: any): P
     case 'cadastrar_recorrente': {
       const miss = [!a.nome && 'nome', !(Number(a.valor) > 0) && 'valor', !a.categoria && 'categoria', !a.ciclo && 'ciclo (mensal/anual)', !(Number(a.dia) >= 1 && Number(a.dia) <= 31) && 'dia da cobrança', !a.cobrado_em && 'onde é cobrado (conta ou cartão)', a.ciclo === 'anual' && !a.mes && 'mês da cobrança anual'].filter(Boolean)
       if (miss.length) throw new Ask(`Faltam informações: ${miss.join('; ')}.`)
+      const usd = a.moeda === 'USD'
+      const fx = usd ? await usdRate() : null
       const row = await insert(app, { kind: 'item', title: a.nome, amount: Math.abs(Number(a.valor)), data: {
         category: a.categoria, cycle: a.ciclo, day: Number(a.dia), month: a.ciclo === 'anual' ? Number(a.mes) : undefined, active: true, ...resolve(a.cobrado_em),
+        ...(usd ? { currency: 'USD', iof: !!a.iof, ...(fx ? { fx_rate: fx.rate, fx_day: todayBRT() } : {}) } : {}),
+        ...(a.automatico ? { auto: true, auto_since: todayBRT() } : {}),
       } })
-      return { ok: true, item: row.title, cobrado_em: title(row.data.card_id || row.data.account_id), proxima_cobranca: nextCharge(row.data.day, row.data.cycle, row.data.month) }
+      return {
+        ok: true, item: row.title, cobrado_em: title(row.data.card_id || row.data.account_id), proxima_cobranca: nextCharge(row.data.day, row.data.cycle, row.data.month),
+        automatico: !!a.automatico, ...(usd ? { valor_usd: row.amount, cotacao_hoje: fx?.rate, valor_em_reais_hoje: fx ? itemBRL(row, fx.rate) : undefined, iof: !!a.iof } : {}),
+      }
     }
     case 'listar_recorrentes': {
       const list = recs.filter((r) => a.incluir_cancelados || r.data?.active !== false)
+      const fx = list.some(isUSD) ? await usdRate() : null
       const porFonte: Record<string, number> = {}
-      for (const r of list.filter((x) => x.data?.active !== false)) { const k = title(r.data?.card_id || r.data?.account_id) || 'não informado'; porFonte[k] = r2((porFonte[k] || 0) + monthlyCost(Number(r.amount), r.data?.cycle)) }
+      for (const r of list.filter((x) => x.data?.active !== false)) { const k = title(r.data?.card_id || r.data?.account_id) || 'não informado'; porFonte[k] = r2((porFonte[k] || 0) + itemMonthlyBRL(r, fx?.rate)) }
       return {
-        total_mensal: r2(list.filter((x) => x.data?.active !== false).reduce((s, r) => s + monthlyCost(Number(r.amount), r.data?.cycle), 0)),
+        total_mensal_em_reais: r2(list.filter((x) => x.data?.active !== false).reduce((s, r) => s + itemMonthlyBRL(r, fx?.rate), 0)),
+        cotacao_dolar_hoje: fx?.rate,
         por_cartao_ou_conta: porFonte,
         itens: list.map((r) => {
           const st = recurringState(r, rows, mes)
           return {
-            nome: r.title, valor: r.amount, ciclo: r.data?.cycle, categoria: r.data?.category, dia: r.data?.day, ativo: r.data?.active !== false,
+            nome: r.title, valor: r.amount, moeda: isUSD(r) ? 'USD' : 'BRL', valor_em_reais: itemBRL(r, fx?.rate), automatico: !!r.data?.auto, iof: isUSD(r) ? !!r.data?.iof : undefined, ciclo: r.data?.cycle, categoria: r.data?.category, dia: r.data?.day, ativo: r.data?.active !== false,
             cobrado_em: title(r.data?.card_id || r.data?.account_id), situacao_no_mes: st.state, vencimento_no_mes: st.dueThisMonth ? st.dueDate : undefined,
             proxima_cobranca: nextCharge(Number(r.data?.day) || 1, r.data?.cycle, r.data?.month), valor_pago_no_mes: st.paid ? Number(st.paid.amount) : undefined,
           }
@@ -466,13 +477,14 @@ async function run(db: SupabaseClient, user_id: string, name: string, a: any): P
         return { ok: true, mensagem: `${r.title}: marcado como não cobrado em ${monthName(mes)}.` }
       }
       const src = a.pago_com ? resolve(a.pago_com) : { account_id: r.data?.account_id, card_id: r.data?.card_id }
+      const fxc = isUSD(r) && !a.valor ? await usdRate() : null
       const today = todayBRT()
       const day = a.data ? parseDay(a.data)! : st.dueDate < today ? st.dueDate : today
       return saveDraft({
-        kind: 'expense', amount: Math.abs(Number(a.valor) || Number(r.amount)), title: r.title || '', category: FIN_CAT[r.data?.category] || 'Outros',
+        kind: 'expense', amount: Math.abs(Number(a.valor) || itemBRL(r, fxc?.rate)), title: r.title || '', category: FIN_CAT[r.data?.category] || 'Outros',
         account_id: src.account_id, card_id: src.card_id, method: parseMethod(a.forma, 'expense'), installments: 1, counterpart: r.title || '',
         day, period: day === today ? 'agora' : 'nao_lembro',
-      }, true, undefined, { recurring_app: app, recurring_id: r.id, ref_month: mes })
+      }, true, undefined, { recurring_app: app, recurring_id: r.id, ref_month: mes, ...(fxc ? { fx: { currency: 'USD', amount: Number(r.amount), rate: fxc.rate, iof: !!r.data?.iof } } : {}) })
     }
     case 'alterar_recorrente': {
       const r = needRec(a.nome)
@@ -480,11 +492,17 @@ async function run(db: SupabaseClient, user_id: string, name: string, a: any): P
       if (a.ativo !== undefined) data.active = !!a.ativo
       if (a.novo_dia) data.day = Number(a.novo_dia)
       if (a.cobrado_em) { delete data.card_id; delete data.account_id; Object.assign(data, resolve(a.cobrado_em)) }
+      if (a.moeda === 'USD') data.currency = 'USD'
+      if (a.moeda === 'BRL') { delete data.currency; delete data.iof; delete data.fx_rate; delete data.fx_day }
+      if (a.iof !== undefined && data.currency === 'USD') data.iof = !!a.iof
+      if (a.automatico === true && !data.auto) { data.auto = true; data.auto_since = todayBRT() }
+      if (a.automatico === false) { delete data.auto; delete data.auto_since }
+      if (data.currency === 'USD' && !data.fx_rate) { const fx = await usdRate(); if (fx) { data.fx_rate = fx.rate; data.fx_day = todayBRT() } }
       const patch: Record<string, unknown> = { data }
       if (a.novo_valor) patch.amount = Number(a.novo_valor)
       if (a.novo_nome) patch.title = a.novo_nome
       await update(r.id, patch)
-      return { ok: true, item: a.novo_nome || r.title, ativo: data.active !== false }
+      return { ok: true, item: a.novo_nome || r.title, ativo: data.active !== false, moeda: data.currency || 'BRL', automatico: !!data.auto }
     }
   }
   return undefined

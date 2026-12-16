@@ -8,3 +8,6 @@ verify_jwt = false
 
 [functions.verify]
 verify_jwt = false
+
+[functions.autocharge]
+verify_jwt = false
