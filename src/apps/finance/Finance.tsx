@@ -13,6 +13,8 @@ import { Ico, IconBox, catIcon } from '../../shell/icons'
 import { ChargeSheet } from './Recurring'
 import { Rules } from './Rules'
 import { TxForm } from './TxForm'
+import { TxRow } from './TxRow'
+import { Statement } from './Statement'
 import { SUBS_CFG } from '../Subscriptions'
 import { FIXED_CFG } from '../Fixed'
 
@@ -22,7 +24,6 @@ const STATUS: Record<Invoice['status'], { label: string; cls: string }> = {
 }
 const KIND_LABEL: Record<string, string> = { expense: 'Gasto', income: 'Entrada', transfer: 'Transferência entre contas', invoice_payment: 'Pagamento de fatura', adjust: 'Ajuste de saldo', refund: 'Estorno / devolução' }
 const PEND_ICON: Record<Pending['type'], string> = { fatura: 'card', cobranca: 'repeat', negativo: 'down', quem: 'help', origem: 'help', orcamento: 'target' }
-const CAT_ICON_OR = (c: string | undefined, plus: boolean) => (c ? catIcon(c) : plus ? 'cash' : 'package')
 const fmtDay = (d: string) => new Date(d + 'T12:00').toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
 type Fin = ReturnType<typeof useEntries>
 
@@ -39,7 +40,7 @@ export default function Finance() {
   const byId = useMemo(() => new Map([...allAccounts, ...allCards].map((e) => [e.id, e])), [allAccounts, allCards])
   const today = todayBRT()
 
-  const [tab, setTab] = useState<'resumo' | 'contas' | 'cartoes' | 'regras'>('resumo')
+  const [tab, setTab] = useState<'resumo' | 'extrato' | 'contas' | 'cartoes' | 'regras'>('resumo')
   const [month, setMonth] = useState(monthOf(new Date().toISOString()))
   const sum = useMemo(() => monthSummary(rows, month), [rows, month])
   const ov = useMemo(() => overview(rows, recItems, today), [rows, recItems, today])
@@ -80,6 +81,14 @@ export default function Finance() {
     for (const p of sum.items) (g[dayOf(p.row.occurred_at)] ||= []).push(p)
     return Object.entries(g)
   }, [sum.items])
+  // resumo mostra só os últimos; o resto fica no Extrato
+  const LAST = 6
+  const lastGroups = useMemo(() => {
+    const g: Record<string, Parcel[]> = {}
+    for (const p of sum.items.slice(0, LAST)) (g[dayOf(p.row.occurred_at)] ||= []).push(p)
+    return Object.entries(g)
+  }, [sum.items])
+  const openExtrato = () => { setTab('extrato'); document.querySelector('.app-body, .main')?.scrollTo(0, 0) }
   const cats = Object.entries(sum.byCat).sort((a, b) => b[1] - a[1])
   const srcs = Object.entries(sum.bySource).sort((a, b) => b[1] - a[1])
   const maxCat = cats[0]?.[1] || 1
@@ -89,7 +98,7 @@ export default function Finance() {
   return (
     <div className="app-page">
       <nav className="fin-tabs">
-        {([['resumo', 'Resumo', 'pie'], ['contas', 'Contas', 'bank'], ['cartoes', 'Cartões', 'card'], ['regras', 'Regras', 'book']] as const).map(([t, l, i]) => (
+        {([['resumo', 'Resumo', 'pie'], ['extrato', 'Extrato', 'list'], ['contas', 'Contas', 'bank'], ['cartoes', 'Cartões', 'card'], ['regras', 'Regras', 'book']] as const).map(([t, l, i]) => (
           <button key={t} className={tab === t ? 'on' : ''} onClick={() => { setTab(t); document.querySelector('.app-body, .main')?.scrollTo(0, 0) }}>
             <Ico name={i} size={17} />{l}{t === 'resumo' && pend.length > 0 && <i className="badge">{pend.length}</i>}
           </button>
@@ -225,12 +234,14 @@ export default function Finance() {
 
           <section>
             {!fin.loading && groups.length === 0 && <Empty icon="wallet" text="Nenhum lançamento neste mês. Use os botões acima ou peça ao Claude: “gastei 32 no almoço no cartão Nubank”." />}
-            {groups.map(([d, ps]) => (
+            {groups.length > 0 && <div className="card-head st-last"><h4>Últimos lançamentos</h4><button className="link small" onClick={openExtrato}>Ver extrato</button></div>}
+            {lastGroups.map(([d, ps]) => (
               <div key={d} className="group">
                 <div className="group-head">{dayLabel(d)}</div>
                 {ps.map((p) => <TxRow key={p.row.id + p.index} p={p} byId={byId} onClick={() => setDetail(p.row as unknown as Entry)} />)}
               </div>
             ))}
+            {sum.items.length > LAST && <button className="btn soft block" onClick={openExtrato}><Ico name="list" size={18} /> Ver extrato completo do mês ({sum.items.length})</button>}
           </section>
         </>
       )}
@@ -271,6 +282,8 @@ export default function Finance() {
           )}
         </>
       )}
+
+      {tab === 'extrato' && <Statement key={month} rows={rows} byId={byId} sources={[...accounts, ...cards]} month={month} onOpen={(e) => setDetail(e)} />}
 
       {tab === 'regras' && <Rules />}
 
@@ -341,42 +354,6 @@ function CardFace({ c, rows, onClick }: { c: Entry; rows: Row[]; onClick: () => 
         {limit > 0 && <span>{brl(limit - used)} livre</span>}
       </div>
       {limit > 0 && <div className="cc-limit"><div style={{ width: `${Math.min(100, (used / limit) * 100)}%` }} /></div>}
-    </button>
-  )
-}
-
-/* ---------- linha de lançamento ---------- */
-function TxRow({ p, byId, onClick }: { p: Parcel; byId: Map<string, Entry>; onClick: () => void }) {
-  const e = p.row as unknown as Entry
-  const d = e.data || {}
-  if (e.kind === 'transfer') {
-    return (
-      <button className="row" onClick={onClick}>
-        <IconBox name="transfer" />
-        <span className="row-main">
-          <span className="row-title">{byId.get(d.from_account_id)?.title || '?'} → {byId.get(d.to_account_id)?.title || '?'}</span>
-          <span className="row-sub">Transferência · não conta no mês <SourceTag source={e.source} /></span>
-        </span>
-        <span className="row-amount muted">{brl(p.amount)}</span>
-      </button>
-    )
-  }
-  const src = byId.get(d.card_id || d.account_id)
-  const plus = e.kind === 'income' || e.kind === 'refund'
-  const pending = !d.counterpart || d.counterpart === UNKNOWN || (!d.card_id && !d.account_id)
-  return (
-    <button className="row" onClick={onClick}>
-      <IconBox name={e.kind === 'refund' ? 'undo' : CAT_ICON_OR(d.category, plus)} />
-      <span className="row-main">
-        <span className="row-title">{e.title || d.category}{p.total > 1 && <span className="muted"> · {p.index}/{p.total}</span>}</span>
-        <span className="row-sub">
-          {src ? <span className="src-tag" style={{ ['--bank' as any]: colorOf(src) }}>{src.title}</span> : null}
-          {d.counterpart && d.counterpart !== UNKNOWN && <>{e.kind === 'income' ? 'de ' : e.kind === 'refund' ? 'estorno · ' : ''}{d.counterpart}</>}
-          {pending && <span className="status st-late">falta info</span>}
-          <SourceTag source={e.source} />
-        </span>
-      </span>
-      <span className={`row-amount ${plus ? 'pos' : 'neg'}`}>{plus ? '+' : '−'} {brl(p.amount)}</span>
     </button>
   )
 }

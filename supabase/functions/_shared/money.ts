@@ -290,6 +290,53 @@ export function monthSummary(rows: Row[], month: string) {
   }
 }
 
+/* ------------------------------------------------------------------ extrato */
+
+/** 'in' = entrada/estorno, 'out' = gasto, 'neutral' = transferência, pagamento de fatura, ajuste (não contam no mês) */
+export type Flow = 'in' | 'out' | 'neutral'
+export type StatementLine = Parcel & { day: string; flow: Flow }
+
+/**
+ * Extrato de um período (dias 'YYYY-MM-DD', inclusivos), mais recente primeiro.
+ * Regra igual ao resumo do mês: parcela N cai no mês da compra + N−1 (mesmo dia, ou o último dia do mês).
+ */
+export function statement(rows: Row[], from: string, to: string): StatementLine[] {
+  const out: StatementLine[] = []
+  const inRange = (d: string) => d >= from && d <= to
+  for (const r of rows) {
+    const day = dayOf(r.occurred_at)
+    if (r.kind === 'expense') {
+      const start = monthOf(r.occurred_at), d0 = Number(day.slice(8, 10))
+      for (const p of parcels(r)) {
+        const k = addMonths(start, p.index - 1)
+        const pd = `${k}-${pad(clampDay(k, d0))}`
+        if (inRange(pd)) out.push({ ...p, day: pd, flow: 'out' })
+      }
+    } else if (!inRange(day)) continue
+    else if (r.kind === 'income' || r.kind === 'refund') out.push({ row: r, amount: n(r.amount), index: 1, total: 1, day, flow: 'in' })
+    else if (r.kind === 'transfer' || r.kind === 'invoice_payment' || r.kind === 'adjust') out.push({ row: r, amount: Math.abs(n(r.amount)), index: 1, total: 1, day, flow: 'neutral' })
+  }
+  return out.sort((a, b) => b.day.localeCompare(a.day) || b.row.occurred_at.localeCompare(a.row.occurred_at))
+}
+
+/** Totais do extrato: estorno abate gasto (não é entrada); neutros não entram. */
+export function statementTotals(lines: StatementLine[]) {
+  let income = 0, expense = 0, refunds = 0
+  const byCat: Record<string, number> = {}
+  for (const l of lines) {
+    if (l.row.kind === 'income') income += l.amount
+    else if (l.row.kind === 'expense' || l.row.kind === 'refund') {
+      const v = l.row.kind === 'refund' ? -l.amount : l.amount
+      if (l.row.kind === 'refund') refunds += l.amount
+      expense += v
+      const c = l.row.data?.category || 'Outros'
+      byCat[c] = (byCat[c] || 0) + v
+    }
+  }
+  for (const k of Object.keys(byCat)) { byCat[k] = r2(byCat[k]); if (byCat[k] <= 0) delete byCat[k] }
+  return { income: r2(income), expense: r2(expense), refunds: r2(refunds), balance: r2(income - expense), byCat }
+}
+
 /* ------------------------------------------------------------------ orçamentos */
 
 export type BudgetLine = { id: string; category: string; limit: number; spent: number; pct: number; level: 'ok' | 'alerta' | 'estourou' }

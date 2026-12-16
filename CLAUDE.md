@@ -20,6 +20,7 @@
 - Transferência, pagamento de fatura e ajuste NÃO contam como entrada/gasto do mês. Estorno abate gasto (não é entrada).
 - Campos obrigatórios: `missingFields`. "Não sei" (`UNKNOWN`) só vale para quem/onde e vira pendência. Data futura só vale para compra no cartão (`isFutureCard`): 1 parcela, `data.scheduled`, sem turno; `fatura` (AAAA-MM) põe o valor exato numa fatura (`Draft.invoice`). Dia passado exige turno. Repetido também = mesmo valor na mesma fatura quando é lançamento futuro (avisa, `confirmar_repetido`).
 - Apps `subscriptions` e `fixed`: kind `item` {category, cycle mensal|anual, day, month, card_id | account_id, active, skipped: ['YYYY-MM']}. Pagar cria um `expense` em finance com {recurring_app, recurring_id, ref_month}; situação do mês em `recurringState`.
+- Extrato (aba de Finanças, 1.5.0): `statement`/`statementTotals` em money.ts (parcela N no mês da compra + N−1, mesma regra do resumo); tela em `src/apps/finance/Statement.tsx` (período, busca, tipo, categoria, conta/cartão, ordenar). Linha de lançamento compartilhada: `TxRow.tsx`.
 - Ferramentas MCP de finanças: `supabase/functions/mcp/finance.ts`. Erro `Ask` vira "PERGUNTE AO USUÁRIO…" para o Claude perguntar em vez de inventar.
 
 ## Confirmação de conta (pelo Google)

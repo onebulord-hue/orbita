@@ -222,13 +222,13 @@ section > .group, .app-page > .group, .app-page section > .group { background: n
 .pend-actions { display: flex; gap: 8px; padding: 0 0 12px 50px; }
 
 /* abas de Finanças (embaixo) */
-.fin-tabs { position: sticky; top: calc(48px + var(--safe-top)); z-index: 7; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; padding: 3px;
+.fin-tabs { position: sticky; top: calc(48px + var(--safe-top)); z-index: 7; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; padding: 3px;
   margin: -4px 0 2px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 8px 16px -8px var(--bg); }
 .fin-tabs button { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 2px; border-radius: 11px; font-size: 13px; font-weight: 700; color: var(--muted); min-width: 0; }
 .fin-tabs button.on { background: var(--surface3); color: var(--text); }
 .fin-tabs button.on svg { color: var(--accent); }
 .fin-tabs .badge { min-width: 17px; height: 17px; padding: 0 4px; border-radius: 99px; background: var(--neg); color: #fff; font-size: 10.5px; font-weight: 800; font-style: normal; display: grid; place-items: center; }
-@media (max-width: 560px) { .fin-tabs button svg { display: none; } .fin-tabs button { font-size: 13.5px; } }
+@media (max-width: 560px) { .fin-tabs button svg { display: none; } .fin-tabs button { font-size: 12.5px; letter-spacing: -.2px; gap: 3px; } .fin-tabs .badge { min-width: 15px; height: 15px; font-size: 9.5px; } }
 
 /* contas e cartões */
 .bank-badge { border-radius: 30%; display: inline-grid; place-items: center; font-weight: 800; flex-shrink: 0; letter-spacing: -.5px; vertical-align: middle; }
@@ -342,3 +342,29 @@ label.need { color: var(--neg); }
 
 @media (max-width: 380px) { .bar-row { grid-template-columns: minmax(0, 100px) 1fr auto; } .apps { gap: 4px; } }
 .stat-sub { font-size: 12px; color: var(--muted); }
+
+/* ---------- extrato ---------- */
+.st-period { display: grid; gap: 10px; }
+.st-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
+.st-chips::-webkit-scrollbar { display: none; }
+.st-chips .chip { flex: none; padding: 7px 13px; font-size: 13.5px; }
+.st-period .month-nav.compact { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 4px; }
+.st-date { font-size: 13px; color: var(--muted); font-weight: 700; display: grid; gap: 4px; }
+.st-sum .stats-row { border-top: 0; padding-top: 4px; margin-top: 0; }
+.st-search { display: flex; gap: 8px; }
+.st-q { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 0 12px; color: var(--muted); }
+.st-q:focus-within { border-color: var(--accent); }
+.st-q input { flex: 1; min-width: 0; border: 0; background: none; padding: 12px 0; outline: none; }
+.st-q button { color: var(--muted); display: grid; place-items: center; padding: 4px; }
+.st-filter-btn { position: relative; width: 48px; flex: none; display: grid; place-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; color: var(--text); }
+.st-filter-btn.on { border-color: var(--accent); color: var(--accent); }
+.st-filter-btn .badge { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 99px; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 800; font-style: normal; display: grid; place-items: center; }
+.st-active { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.st-active .chip { padding: 6px 10px; font-size: 13px; }
+.bar-row.st-cat { width: 100%; padding: 4px 6px; margin: 3px -6px; width: calc(100% + 12px); border-radius: 10px; color: var(--text); }
+.bar-row.st-cat.on { background: var(--surface3); }
+.bar-row.st-cat .bar-val small { color: var(--muted); font-weight: 500; margin-left: 2px; }
+.group-head.split .pos { color: var(--pos); }
+.st-last { margin: 14px 2px -2px; }
+.bar-row.st-cat .bar-val { min-width: 8.2em; text-align: right; }
+@media (max-width: 380px) { .bar-row.st-cat .bar-val small { display: none; } .bar-row.st-cat .bar-val { min-width: 6.4em; } }
