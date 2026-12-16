@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "node tests/money.test.ts"
+    "test": "node tests/money.test.ts && node tests/docs.test.ts"
   },
   "dependencies": {
     "@capacitor/app": "^9.0.2",

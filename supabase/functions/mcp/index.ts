@@ -3,6 +3,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { cors, json } from '../_shared/cors.ts'
 import { FIN_TOOLS, runFinance } from './finance.ts'
+import { DOC_TOOLS, runDocs } from './docs.ts'
 
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
 const TZ = 'America/Sao_Paulo'
@@ -26,6 +27,7 @@ const HEALTH_UNITS: Record<string, string> = { agua: 'water', água: 'water', pe
 
 const TOOLS = [
   ...FIN_TOOLS,
+  ...DOC_TOOLS,
   {
     name: 'registrar_saude',
     description: 'Registra algo de saúde: agua (ml), peso (kg), sono (horas), humor (1 a 5), treino (minutos), passos, remedio.',
@@ -103,6 +105,8 @@ async function insert(user_id: string, row: Record<string, unknown>) {
 async function runTool(user_id: string, name: string, a: any): Promise<unknown> {
   const fin = await runFinance(db, user_id, name, a)
   if (fin !== undefined) return fin
+  const doc = await runDocs(db, user_id, name, a)
+  if (doc !== undefined) return doc
   switch (name) {
     case 'registrar_saude': {
       const kind = HEALTH_UNITS[String(a.tipo).toLowerCase()] || a.tipo
@@ -175,13 +179,13 @@ async function runTool(user_id: string, name: string, a: any): Promise<unknown> 
       return { ok: true, apagados: data?.length || 0 }
     }
     case 'registro_livre':
-      if (['finance', 'subscriptions', 'fixed'].includes(a.app)) throw new Error('Para Finanças, Assinaturas e Gastos fixos use as ferramentas próprias (registrar_transacao, cadastrar_recorrente…).')
+      if (['finance', 'subscriptions', 'fixed', 'docs'].includes(a.app)) throw new Error('Para Finanças, Assinaturas, Gastos fixos e Documentos use as ferramentas próprias (registrar_transacao, cadastrar_recorrente, guardar_documento…).')
       return { ok: true, registro: await insert(user_id, { app: a.app, kind: a.tipo, title: a.titulo ?? null, amount: a.valor ?? null, data: a.dados || {}, occurred_at: when(a.data) }) }
   }
   throw new Error(`ferramenta desconhecida: ${name}`)
 }
 
-const INSTRUCTIONS = `Órbita é a central de apps pessoal do usuário (Finanças com contas/cartões/faturas, Assinaturas, Gastos fixos, Saúde, Tarefas, Hábitos, Notas).
+const INSTRUCTIONS = `Órbita é a central de apps pessoal do usuário (Finanças com contas/cartões/faturas, Assinaturas, Gastos fixos, Documentos e garantias; dados antigos de Saúde, Tarefas, Hábitos, Notas).
 
 REGRAS DE FINANÇAS (o servidor aplica; siga-as na conversa):
 1. Todas as informações são obrigatórias. Antes de registrar, garanta: valor, o que foi, categoria, conta ou cartão, forma (se conta) ou parcelas (se cartão), quem/onde, dia e turno. Se faltar algo, PERGUNTE ao usuário em uma única mensagem curta. Não invente. "Não sei" é resposta válida para quem/onde (vira pendência).
@@ -192,6 +196,13 @@ REGRAS DE FINANÇAS (o servidor aplica; siga-as na conversa):
 6. Se o servidor disser "PERGUNTE AO USUÁRIO", faça exatamente isso e só tente de novo com a resposta. Se disser que parece repetido, confirme com o usuário antes de repetir com confirmar_repetido=true.
 7. Depois de salvar, responda em 1 ou 2 frases com o essencial dos "efeitos" (fatura em que entrou, saldo novo) e TODOS os "avisos".
 8. Use pendencias para lembrar o que falta (faturas, cobranças do dia, "Não sei") quando o usuário pedir um resumo ou abrir a conversa sobre dinheiro.
+
+DOCUMENTOS E GARANTIAS:
+1. Quando o usuário mandar um arquivo (foto, PDF, nota fiscal, documento) ou pedir para guardar algo: leia o arquivo e chame guardar_documento preenchendo o máximo (titulo claro, pasta, tipo, data, valor, emitido_por/loja, numero, validade, titular, conteudo com o texto/dados principais, etiquetas).
+2. Nota fiscal de produto = pasta "notas" com garantia: data = data da compra; pergunte os meses de garantia se não estiverem na nota e se teve garantia estendida (meses e valor pago).
+3. Se você não tiver os bytes do arquivo para mandar em arquivo_base64, o servidor devolve link_para_anexar: entregue esse link ao usuário dizendo para tocar e escolher o mesmo arquivo (vale 2 horas, sem login).
+4. Para achar/mostrar: buscar_documentos (busca sem acento, por pasta, titular, garantias) e ver_documento (link para abrir o arquivo, 1 hora).
+5. Avise o que pede atenção: documento vencendo/vencido e garantia acabando.
 
 Para os outros apps, use as ferramentas quando o usuário falar de água, peso, sono, humor, treinos, tarefas, hábitos ou anotações.
 Valores em reais. Fuso horário: America/Sao_Paulo.`
