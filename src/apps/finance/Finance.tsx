@@ -88,6 +88,13 @@ export default function Finance() {
 
   return (
     <div className="app-page">
+      <nav className="fin-tabs">
+        {([['resumo', 'Resumo', 'pie'], ['contas', 'Contas', 'bank'], ['cartoes', 'Cartões', 'card'], ['regras', 'Regras', 'book']] as const).map(([t, l, i]) => (
+          <button key={t} className={tab === t ? 'on' : ''} onClick={() => { setTab(t); document.querySelector('.app-body, .main')?.scrollTo(0, 0) }}>
+            <Ico name={i} size={17} />{l}{t === 'resumo' && pend.length > 0 && <i className="badge">{pend.length}</i>}
+          </button>
+        ))}
+      </nav>
 
       {tab === 'resumo' && (
         <>
@@ -267,13 +274,6 @@ export default function Finance() {
 
       {tab === 'regras' && <Rules />}
 
-      <nav className="fin-tabs">
-        {([['resumo', 'Resumo', 'pie'], ['contas', 'Contas', 'bank'], ['cartoes', 'Cartões', 'card'], ['regras', 'Regras', 'book']] as const).map(([t, l, i]) => (
-          <button key={t} className={tab === t ? 'on' : ''} onClick={() => { setTab(t); document.querySelector('.app-body, .main')?.scrollTo(0, 0) }}>
-            <span className="fin-tab-ic"><Ico name={i} size={22} />{t === 'resumo' && pend.length > 0 && <i className="badge">{pend.length}</i>}</span>{l}
-          </button>
-        ))}
-      </nav>
 
       {/* ---------- folhas ---------- */}
       {acctForm && <AccountForm value={acctForm} rows={rows} onClose={() => setAcctForm(null)} fin={fin} />}

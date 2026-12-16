@@ -222,13 +222,13 @@ section > .group, .app-page > .group, .app-page section > .group { background: n
 .pend-actions { display: flex; gap: 8px; padding: 0 0 12px 50px; }
 
 /* abas de Finanças (embaixo) */
-.fin-tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; display: grid; grid-template-columns: repeat(4, 1fr);
-  padding: 8px 8px calc(10px + var(--safe-bottom)); background: color-mix(in srgb, #121315 94%, transparent); backdrop-filter: blur(18px); border-top: 1px solid var(--line); }
-.fin-tabs button { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; color: var(--muted); padding: 2px 0; }
-.fin-tabs button.on { color: var(--accent); }
-.fin-tab-ic { position: relative; display: grid; }
-.fin-tab-ic .badge { position: absolute; top: -5px; right: -10px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 99px; background: var(--neg); color: #fff;
-  font-size: 10px; font-weight: 800; font-style: normal; display: grid; place-items: center; }
+.fin-tabs { position: sticky; top: calc(48px + var(--safe-top)); z-index: 7; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; padding: 3px;
+  margin: -4px 0 2px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 8px 16px -8px var(--bg); }
+.fin-tabs button { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 2px; border-radius: 11px; font-size: 13px; font-weight: 700; color: var(--muted); min-width: 0; }
+.fin-tabs button.on { background: var(--surface3); color: var(--text); }
+.fin-tabs button.on svg { color: var(--accent); }
+.fin-tabs .badge { min-width: 17px; height: 17px; padding: 0 4px; border-radius: 99px; background: var(--neg); color: #fff; font-size: 10.5px; font-weight: 800; font-style: normal; display: grid; place-items: center; }
+@media (max-width: 560px) { .fin-tabs button svg { display: none; } .fin-tabs button { font-size: 13.5px; } }
 
 /* contas e cartões */
 .bank-badge { border-radius: 30%; display: inline-grid; place-items: center; font-weight: 800; flex-shrink: 0; letter-spacing: -.5px; vertical-align: middle; }
@@ -338,7 +338,7 @@ label.need { color: var(--neg); }
 .pane { padding: calc(30px + var(--safe-top)) 0 0; }
 .pane .big-title { max-width: 760px; margin: 0 auto 16px; padding: 0 16px; }
 .wide .fab { right: 40px; bottom: 40px; }
-.wide .fin-tabs { left: 240px; grid-template-columns: repeat(4, 150px); justify-content: center; }
+.wide .fin-tabs { top: 12px; }
 
 @media (max-width: 380px) { .bar-row { grid-template-columns: minmax(0, 100px) 1fr auto; } .apps { gap: 4px; } }
 .stat-sub { font-size: 12px; color: var(--muted); }
