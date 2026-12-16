@@ -46,7 +46,7 @@ export default function Finance() {
   const balances = useMemo(() => new Map(allAccounts.map((a) => [a.id, accountBalance(rows, a as unknown as Row)])), [rows, allAccounts])
 
   // folhas
-  const [tx, setTx] = useState<null | { kind?: TxKind; edit?: Entry }>(null)
+  const [tx, setTx] = useState<null | { kind?: TxKind; edit?: Entry; card?: string; invoice?: string }>(null)
   const [acctForm, setAcctForm] = useState<null | Partial<Entry>>(null)
   const [cardForm, setCardForm] = useState<null | Partial<Entry>>(null)
   const [acctView, setAcctView] = useState<Entry | null>(null)
@@ -274,10 +274,6 @@ export default function Finance() {
       {tab === 'regras' && <Rules />}
 
       {/* ---------- folhas ---------- */}
-      {tx && (
-        <TxForm rows={rows} init={tx.kind} edit={tx.edit} onClose={() => setTx(null)} onSave={saveTx}
-          accounts={withCurrent(accounts, allAccounts, tx.edit)} cards={withCurrent(cards, allCards, tx.edit)} />
-      )}
       {acctForm && <AccountForm value={acctForm} rows={rows} onClose={() => setAcctForm(null)} fin={fin} />}
       {cardForm && <CardForm value={cardForm} rows={rows} accounts={accounts} onClose={() => setCardForm(null)} fin={fin} />}
       {acctView && (
@@ -286,7 +282,13 @@ export default function Finance() {
       )}
       {cardView && (
         <CardView c={cardView} rows={rows} accounts={accounts} fin={fin}
-          onEdit={() => { setCardForm(cardView); setCardView(null) }} onClose={() => setCardView(null)} onOpen={(e) => setDetail(e)} />
+          onEdit={() => { setCardForm(cardView); setCardView(null) }} onClose={() => setCardView(null)} onOpen={(e) => setDetail(e)}
+          onAdd={(k) => setTx({ kind: 'expense', card: cardView.id, invoice: k })} />
+      )}
+      {/* por último: abre por cima da fatura */}
+      {tx && (
+        <TxForm rows={rows} init={tx.kind} edit={tx.edit} presetCard={tx.card} presetInvoice={tx.invoice} onClose={() => setTx(null)} onSave={saveTx}
+          accounts={withCurrent(accounts, allAccounts, tx.edit)} cards={withCurrent(cards, allCards, tx.edit)} />
       )}
       {budgetForm && <BudgetSheet rows={rows} fin={fin} onClose={() => setBudgetForm(false)} />}
       {charge && (
@@ -580,8 +582,8 @@ function CardForm({ value, rows, accounts, onClose, fin }: { value: Partial<Entr
   )
 }
 
-function CardView({ c, rows, accounts, fin, onEdit, onClose, onOpen }: {
-  c: Entry; rows: Row[]; accounts: Entry[]; fin: Fin; onEdit: () => void; onClose: () => void; onOpen: (e: Entry) => void
+function CardView({ c, rows, accounts, fin, onEdit, onClose, onOpen, onAdd }: {
+  c: Entry; rows: Row[]; accounts: Entry[]; fin: Fin; onEdit: () => void; onClose: () => void; onOpen: (e: Entry) => void; onAdd: (invoice: string) => void
 }) {
   const card = c as unknown as Card
   const invs = useMemo(() => cardInvoices(rows, card), [rows, card])
@@ -594,7 +596,8 @@ function CardView({ c, rows, accounts, fin, onEdit, onClose, onOpen }: {
   const [payFrom, setPayFrom] = useState<Source>(c.data?.pay_account_id ? { type: 'account', id: c.data.pay_account_id } : null)
   const [tried, setTried] = useState(false)
   const payments = rows.filter((r) => r.kind === 'invoice_payment' && r.data?.card_id === c.id && r.data?.invoice === k)
-  const keys = invs.map((i) => i.key)
+  // dá para ir até 24 faturas para frente, mesmo vazias, para lançar compras e faturas futuras
+  const keys = [...new Set([...invs.map((i) => i.key), ...Array.from({ length: 25 }, (_, i) => addMonths(openKey, i))])].sort()
   const idx = keys.indexOf(k)
 
   return (
@@ -641,6 +644,7 @@ function CardView({ c, rows, accounts, fin, onEdit, onClose, onOpen }: {
             <button className="btn primary block">Confirmar pagamento</button>
           </form>
         )}
+        <button className="btn soft block" onClick={() => onAdd(k)}>＋ Lançar nesta fatura</button>
         <h4>{inv.items.length} lançamento{inv.items.length === 1 ? '' : 's'}</h4>
         {inv.items.length === 0 && <p className="muted small">Nenhuma compra nesta fatura.</p>}
         <div className="list">

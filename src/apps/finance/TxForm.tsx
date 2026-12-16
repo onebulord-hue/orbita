@@ -3,8 +3,8 @@ import type { Entry } from '../../lib/entries'
 import { brl } from '../../lib/format'
 import { Sheet } from '../../shell/ui'
 import {
-  EXPENSE_METHODS, INCOME_METHODS, PERIODS, UNKNOWN, addDays, analyze, brt, dayOf, draftToRow, missingFields, pad, todayBRT,
-  type Draft, type NewRow, type Row, type TxKind,
+  EXPENSE_METHODS, INCOME_METHODS, PERIODS, UNKNOWN, addDays, addMonths, analyze, brt, dayOf, draftToRow, invoiceDates, missingFields, monthName, openInvoiceKey, pad, todayBRT,
+  type Card, type Draft, type NewRow, type Row, type TxKind,
 } from '../../../supabase/functions/_shared/money.ts'
 import { SourcePicker, sourceOf, type Source } from './banks'
 import { CAT_ICON, EXPENSE_CATS, INCOME_CATS, moneyInput, parseMoney } from './cats'
@@ -27,8 +27,8 @@ function Field({ label, need, hint, children }: { label: string; need?: boolean;
  * Formulário único de lançamento (novo ou edição). Aplica as regras de money.ts:
  * tudo obrigatório, "Não sei" para quem, dia + turno, prévia do efeito e aviso de repetido.
  */
-export function TxForm({ rows, accounts, cards, init = 'expense', edit, onClose, onSave }: {
-  rows: Row[]; accounts: Entry[]; cards: Entry[]; init?: TxKind; edit?: Entry
+export function TxForm({ rows, accounts, cards, init = 'expense', edit, presetCard, presetInvoice, onClose, onSave }: {
+  rows: Row[]; accounts: Entry[]; cards: Entry[]; init?: TxKind; edit?: Entry; presetCard?: string; presetInvoice?: string
   onClose: () => void; onSave: (row: NewRow, id?: string) => Promise<void>
 }) {
   const e = edit
@@ -38,7 +38,8 @@ export function TxForm({ rows, accounts, cards, init = 'expense', edit, onClose,
   const [amount, setAmount] = useState(e ? moneyInput(Number(e.amount)) : '')
   const [title, setTitle] = useState(e?.title && e.kind !== 'transfer' ? e.title : '')
   const [category, setCategory] = useState<string>(e?.data?.category || '')
-  const [src, setSrc] = useState<Source>(e ? sourceOf(e.data) : null)
+  const [src, setSrc] = useState<Source>(e ? sourceOf(e.data) : presetCard ? { type: 'card', id: presetCard } : null)
+  const [invoice, setInvoice] = useState(presetInvoice || '') // '' = pela data da compra
   const [from, setFrom] = useState<Source>(e?.data?.from_account_id ? { type: 'account', id: e.data.from_account_id } : null)
   const [to, setTo] = useState<Source>(e?.data?.to_account_id ? { type: 'account', id: e.data.to_account_id } : null)
   const [method, setMethod] = useState<string>(e?.data?.method && !/cr[eé]dito/i.test(e.data.method) ? e.data.method : '')
@@ -62,16 +63,27 @@ export function TxForm({ rows, accounts, cards, init = 'expense', edit, onClose,
 
   const acct = accounts.find((a) => a.id === src?.id)
   const isWallet = acct?.data?.bank === 'Carteira'
-  const day = whenSel === 'agora' || whenSel === 'hoje' ? today : whenSel === 'ontem' ? addDays(today, -1) : whenSel === 'anteontem' ? addDays(today, -2) : otherDay
+  const card = src?.type === 'card' ? (cards.find((c) => c.id === src.id) as unknown as Card | undefined) : undefined
+  const cardExpense = kind === 'expense' && !!card
+  const inv = cardExpense ? invoice : ''
+  // fatura escolhida: a compra fica num dia dentro do ciclo dela (véspera do fechamento)
+  const invDay = inv && card ? addDays(invoiceDates(inv, card).closes, -1) : ''
+  const pickedDay = whenSel === 'agora' || whenSel === 'hoje' ? today : whenSel === 'ontem' ? addDays(today, -1) : whenSel === 'anteontem' ? addDays(today, -2) : otherDay
+  const day = invDay || pickedDay
+  const future = cardExpense && (!!inv || day > today) // vale só para uma fatura, com uma parcela
   const v = parseMoney(amount)
+  const invOptions = card ? Array.from({ length: 25 }, (_, i) => addMonths(openInvoiceKey(card, today), i)) : []
+  if (inv && !invOptions.includes(inv)) invOptions.unshift(inv)
 
   const draft: Draft = kind === 'transfer'
     ? { kind, amount: v, from_account_id: from?.id, to_account_id: to?.id, day, period: whenSel === 'agora' ? 'agora' : period || undefined, time: whenSel === 'agora' ? undefined : time || undefined }
     : {
       kind, amount: v, title, category: category || undefined,
       account_id: src?.type === 'account' ? src.id : undefined, card_id: src?.type === 'card' ? src.id : undefined,
-      method: method || undefined, installments: kind === 'expense' && src?.type === 'card' ? inst : undefined,
-      counterpart: who, day, period: whenSel === 'agora' ? 'agora' : period || undefined, time: whenSel === 'agora' ? undefined : time || undefined,
+      method: method || undefined, installments: cardExpense ? (future ? 1 : inst) : undefined,
+      counterpart: who, day, invoice: inv || undefined,
+      period: future ? (inv ? 'nao_lembro' : period || undefined) : whenSel === 'agora' ? 'agora' : period || undefined,
+      time: future || whenSel === 'agora' ? (future && !inv ? time || undefined : undefined) : time || undefined,
     }
   const miss = missingFields(draft, rows, today)
 
@@ -90,7 +102,7 @@ export function TxForm({ rows, accounts, cards, init = 'expense', edit, onClose,
   const preview = useMemo(() => {
     const ready = v > 0 && (kind === 'transfer' ? from && to && from.id !== to.id : src)
     if (!ready) return null
-    return analyze(rows, build({ ...draft, title: draft.title || 'x', category: draft.category || 'a categoria escolhida', counterpart: draft.counterpart || 'x', day: day > today ? today : day }), e?.id, today)
+    return analyze(rows, build({ ...draft, title: draft.title || 'x', category: draft.category || 'a categoria escolhida', counterpart: draft.counterpart || 'x', day }), e?.id, today)
   }, [JSON.stringify(draft), rows])
 
   const switchKind = (k: TxKind) => {
@@ -165,7 +177,15 @@ export function TxForm({ rows, accounts, cards, init = 'expense', edit, onClose,
             <Field label={kind === 'income' ? 'Entrou em' : kind === 'refund' ? 'Voltou para' : 'Pago com'} need={need(has('conta'))}>
               <SourcePicker label="" accounts={accounts} cards={kind === 'income' ? [] : cards} allowCards={kind !== 'income'} value={src} onChange={(s) => { setSrc(s); setMethod(''); setDupOk(false) }} />
             </Field>
-            {kind === 'expense' && src?.type === 'card' && (
+            {cardExpense && (
+              <Field label="Fatura" hint={inv ? 'O valor entra inteiro nesta fatura, numa parcela só.' : 'A compra cai na fatura pelo dia de fechamento do cartão.'}>
+                <select value={inv} onChange={(x) => { setInvoice(x.target.value); setDupOk(false) }}>
+                  <option value="">Pela data da compra</option>
+                  {invOptions.map((k) => <option key={k} value={k}>Fatura de {monthName(k)}</option>)}
+                </select>
+              </Field>
+            )}
+            {cardExpense && !future && (
               <Field label="Parcelas">
                 <select value={inst} onChange={(x) => setInst(Number(x.target.value))}>
                   {Array.from({ length: 24 }, (_, i) => i + 1).map((i) => <option key={i} value={i}>{i === 1 ? 'À vista (1x)' : `${i}x${v ? ' de ' + brl(v / i) : ''}`}</option>)}
@@ -193,7 +213,7 @@ export function TxForm({ rows, accounts, cards, init = 'expense', edit, onClose,
           </>
         )}
 
-        <Field label="Quando?" need={need(has('dia') || has('turno'))}>
+        {!inv && <Field label="Quando?" need={need(has('dia') || has('turno'))} hint={cardExpense ? 'No cartão de crédito dá para escolher um dia futuro: vale só para aquela fatura, com uma parcela.' : undefined}>
           <div className="chips">
             {(['agora', 'hoje', 'ontem', 'anteontem', 'outro'] as WhenSel[]).filter((w) => w !== 'agora' || !e).map((w) => (
               <button type="button" key={w} className={`chip ${whenSel === w ? 'on' : ''}`} onClick={() => { setWhenSel(w); setDupOk(false) }}>
@@ -201,8 +221,8 @@ export function TxForm({ rows, accounts, cards, init = 'expense', edit, onClose,
               </button>
             ))}
           </div>
-          {whenSel === 'outro' && <input type="date" value={otherDay} max={today} onChange={(x) => setOtherDay(x.target.value)} />}
-          {whenSel !== 'agora' && (
+          {whenSel === 'outro' && <input type="date" value={otherDay} max={cardExpense ? undefined : today} onChange={(x) => { setOtherDay(x.target.value); setDupOk(false) }} />}
+          {whenSel !== 'agora' && !(future && day > today) && (
             <>
               <div className="chips periods">
                 {PERIODS.map((p) => (
@@ -214,7 +234,7 @@ export function TxForm({ rows, accounts, cards, init = 'expense', edit, onClose,
               <label className="inline-field small">Sabe a hora exata?<input type="time" value={time} onChange={(x) => setTime(x.target.value)} /></label>
             </>
           )}
-        </Field>
+        </Field>}
 
         {preview && (
           <div className="preview">
@@ -224,7 +244,7 @@ export function TxForm({ rows, accounts, cards, init = 'expense', edit, onClose,
           </div>
         )}
         {tried && miss.length > 0 && <div className="error">Falta: {miss.join(' · ')}</div>}
-        {dupOk && preview?.duplicates.length ? <div className="warn-box">Parece repetido: já existe um lançamento igual nesse dia. Toque de novo em salvar se for outro mesmo.</div> : null}
+        {dupOk && preview?.duplicates.length ? <div className="warn-box">Parece repetido: já existe um lançamento igual nesse dia (ou na mesma fatura). Toque de novo em salvar se for outro mesmo.</div> : null}
         {err && <div className="error">{err}</div>}
         <button className="btn primary block" disabled={busy}>{busy ? 'Salvando…' : dupOk && preview?.duplicates.length ? 'Salvar mesmo assim' : e ? 'Salvar alterações' : 'Salvar'}</button>
       </form>
