@@ -384,7 +384,8 @@ function Detail({ e, byId, fin, onEdit, onDelete }: { e: Entry; byId: Map<string
         )}
         {e.kind === 'transfer' && <><span>De → Para</span><b>{byId.get(d.from_account_id)?.title || '?'} → {byId.get(d.to_account_id)?.title || '?'}</b></>}
         <span>Quando</span><b>{new Date(e.occurred_at).toLocaleDateString('pt-BR')}{d.time ? ` às ${d.time}` : d.period ? ` · ${periodLabel(d.period).toLowerCase()}` : ''}</b>
-        {d.recurring_id && <><span>Origem</span><b>{d.recurring_app === 'fixed' ? 'Gasto fixo' : 'Assinatura'}</b></>}
+        {d.recurring_id && <><span>Origem</span><b>{d.recurring_app === 'fixed' ? 'Gasto fixo' : 'Assinatura'}{d.auto_charged ? ' · lançado sozinho' : ''}</b></>}
+        {d.fx?.currency === 'USD' && <><span>Em dólar</span><b>US$ {Number(d.fx.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}{d.fx.rate ? ` × R$ ${Number(d.fx.rate).toLocaleString('pt-BR', { maximumFractionDigits: 4 })}` : ''}{d.fx.iof ? ' + IOF 3,5%' : ''}</b></>}
         {e.source === 'claude' && <><span>Registrado por</span><b>Claude</b></>}
       </div>
       {e.kind === 'transfer' && <p className="rule-note">Transferência entre suas contas: não conta como entrada nem como gasto.</p>}

@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { addDays, cardInvoices, overview, pendings, recurringState, shortDay, todayBRT, type Card, type Row } from '../../supabase/functions/_shared/money.ts'
+import { addDays, cardInvoices, itemBRL, overview, pendings, recurringState, shortDay, todayBRT, type Card, type Row } from '../../supabase/functions/_shared/money.ts'
 import { APPS } from '../apps/registry'
 import { SUBS_CFG } from '../apps/Subscriptions'
 import { FIXED_CFG } from '../apps/Fixed'
@@ -37,7 +37,7 @@ export function Home({ name, onOpen, wide }: { name: string; onOpen: (id: string
       const cfg = r.app === 'fixed' ? FIXED_CFG : SUBS_CFG
       const src = byId.get(r.data?.card_id || r.data?.account_id)
       out.push({
-        key: r.id, app: r.app || 'subscriptions', title: r.title || '', amount: Number(r.amount), date: st.dueDate,
+        key: r.id, app: r.app || 'subscriptions', title: r.title || '', amount: itemBRL(r as unknown as Row), date: st.dueDate,
         sub: `${shortDay(st.dueDate)}${src ? ` · ${src.title}` : ''}`,
         icon: cfg.cats.find((c) => c.name === r.data?.category)?.icon || 'package', brand: r.app === 'subscriptions',
       })

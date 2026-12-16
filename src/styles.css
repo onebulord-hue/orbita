@@ -368,3 +368,22 @@ label.need { color: var(--neg); }
 .st-last { margin: 14px 2px -2px; }
 .bar-row.st-cat .bar-val { min-width: 8.2em; text-align: right; }
 @media (max-width: 380px) { .bar-row.st-cat .bar-val small { display: none; } .bar-row.st-cat .bar-val { min-width: 6.4em; } }
+
+/* ---------- assinaturas em dólar / automático ---------- */
+.status.st-auto { display: inline-flex; align-items: center; gap: 3px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.row-amount .fx-sub { display: block; font-size: 12px; font-weight: 600; text-align: right; }
+.fx-box { display: grid; gap: 10px; background: var(--surface2); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+.fx-line { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.fx-line b { color: var(--accent); font-size: 17px; }
+.switch-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; color: var(--text); font-weight: 400; }
+.switch-row > span { display: grid; gap: 2px; font-size: 14px; }
+.switch-row > span b { display: inline-flex; align-items: center; gap: 6px; }
+.switch-row small { font-size: 12.5px; line-height: 1.35; }
+.switch-row.auto { background: var(--surface2); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+.switch-row input[type=checkbox] { appearance: none; -webkit-appearance: none; flex: none; width: 46px; height: 28px; border-radius: 99px; background: var(--surface3); border: 1px solid var(--line); position: relative; padding: 0; transition: background .15s; }
+.switch-row input[type=checkbox]::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--muted); transition: transform .15s, background .15s; }
+.switch-row input[type=checkbox]:checked { background: var(--accent); border-color: transparent; }
+.switch-row input[type=checkbox]:checked::after { transform: translateX(18px); background: var(--on-accent); }
+.row-main { grid-template-columns: minmax(0, 1fr); }
+.row-amount { flex: none; text-align: right; }
+.row.sub .row-sub .status { white-space: normal; }

@@ -1,7 +1,7 @@
 import Recurring, { type RecurringConfig } from './finance/Recurring'
 
 export const SUBS_CFG: RecurringConfig = {
-  app: 'subscriptions', noun: 'assinatura', icon: 'repeat', allowAnnual: true,
+  app: 'subscriptions', noun: 'assinatura', icon: 'repeat', allowAnnual: true, allowUSD: true,
   emptyText: 'Cadastre Netflix, Spotify, plano da TIM, iCloud… e veja quanto vai por mês em cada cartão.',
   cats: [
     { name: 'Streaming', icon: 'tv', finance: 'Assinaturas' },
