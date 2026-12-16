@@ -4,7 +4,8 @@ import {
   ChevronRight, CircleHelp, Clock, Cloud, CreditCard, Droplet, Dumbbell, FileText, Flame, Gamepad2, Gift, GraduationCap, HeartPulse, House,
   Info, Landmark, Laptop, Layers, Lightbulb, Link2, LogOut, Music, Package, Pencil, Percent, Pill, Plus, Receipt, ReceiptText, Repeat2,
   Scale, Settings, ShieldCheck, ShoppingBag, ShoppingCart, Smartphone, Sparkles, Store, Tag, Target, TrendingDown, TrendingUp, Tv, Undo2,
-  User, UserRound, Utensils, Wallet, Wifi, X, Zap, Minus, Search, SlidersHorizontal, ScrollText, ArrowDownWideNarrow, type LucideIcon,
+  User, UserRound, Utensils, Wallet, Wifi, X, Zap, Minus, Search, SlidersHorizontal, ScrollText, ArrowDownWideNarrow,
+  Folder, FolderOpen, Upload, Download, Camera, ExternalLink, Paperclip, ShieldAlert, type LucideIcon,
 } from 'lucide-react'
 
 const MAP: Record<string, LucideIcon> = {
@@ -17,6 +18,7 @@ const MAP: Record<string, LucideIcon> = {
   cart: ShoppingCart, phone: Smartphone, claude: Sparkles, store: Store, tag: Tag, target: Target, down: TrendingDown, up: TrendingUp,
   tv: Tv, undo: Undo2, user: User, person: UserRound, food: Utensils, wallet: Wallet, wifi: Wifi, close: X, zap: Zap,
   search: Search, filter: SlidersHorizontal, list: ScrollText, sort: ArrowDownWideNarrow,
+  folder: Folder, folderOpen: FolderOpen, upload: Upload, download: Download, camera: Camera, external: ExternalLink, clip: Paperclip, shieldAlert: ShieldAlert,
 }
 
 export function Ico({ name, size = 20, stroke = 1.8, className }: { name: string; size?: number; stroke?: number; className?: string }) {

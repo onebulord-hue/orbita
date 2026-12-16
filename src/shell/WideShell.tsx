@@ -5,7 +5,7 @@ import { Ico } from './icons'
 
 /** Site / PWA em tela larga (iPad, computador): barra lateral + painel. */
 export function WideShell({ name }: { name: string }) {
-  const [open, setOpen] = useState<string>('home')
+  const [open, setOpen] = useState<string>(() => (/doc=/.test(location.hash) ? 'docs' : 'home'))
   const app = appById(open)
   const item = (id: string, label: string, icon: string) => (
     <button key={id} className={`side-item ${open === id ? 'on' : ''}`} onClick={() => setOpen(id)}>

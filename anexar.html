@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0D0E10" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="robots" content="noindex" />
+    <title>Órbita · Anexar arquivo</title>
+    <style>
+      * { box-sizing: border-box }
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 20px; background: #0D0E10; color: #F2F3F5;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif }
+      .card { width: 100%; max-width: 400px; background: #16171A; border: 1px solid #24262B; border-radius: 20px; padding: 26px 22px; display: grid; gap: 14px; text-align: center }
+      .card img { width: 56px; height: 56px; margin: 0 auto }
+      h1 { font-size: 21px; margin: 0 }
+      p { margin: 0; line-height: 1.45; color: #8C9099; font-size: 15px }
+      b { color: #F2F3F5 }
+      .btn { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 14px; border-radius: 14px; border: 0; font: inherit; font-weight: 700; font-size: 16px; cursor: pointer;
+        background: #C9F26B; color: #0D0E10; text-decoration: none }
+      .btn.soft { background: #1D1F23; color: #F2F3F5; border: 1px solid #24262B }
+      .file { background: #1D1F23; border: 1px solid #24262B; border-radius: 14px; padding: 12px; font-size: 14px; word-break: break-all }
+      .bar { height: 6px; background: #25272C; border-radius: 99px; overflow: hidden } .bar div { height: 100%; width: 0; background: #C9F26B; transition: width .2s }
+      .error { background: #3a1620; border: 1px solid #7a2a3c; color: #ffb4c0; padding: 10px 12px; border-radius: 12px; font-size: 14px }
+      .ok { color: #7EE2A8 }
+      .hide { display: none !important }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <img src="./favicon.svg" alt="" />
+      <h1 id="title">Anexar arquivo</h1>
+      <p id="msg">Escolha a foto ou o PDF de <b id="doc">seu documento</b>. Ele fica guardado só na sua conta do Órbita.</p>
+      <div id="pick">
+        <input id="f" type="file" hidden accept="image/*,application/pdf,.pdf,.xml,.doc,.docx,.xls,.xlsx,.txt" />
+        <input id="c" type="file" hidden accept="image/*" capture="environment" />
+        <div style="display:grid;gap:10px">
+          <button class="btn" id="bf">Escolher arquivo</button>
+          <button class="btn soft" id="bc">Tirar foto</button>
+        </div>
+      </div>
+      <div id="file" class="file hide"></div>
+      <div id="bar" class="bar hide"><div></div></div>
+      <div id="err" class="error hide"></div>
+      <a id="back" class="btn soft hide" href="./">Abrir o Órbita</a>
+    </div>
+    <script type="module" src="/src/anexar.ts"></script>
+  </body>
+</html>

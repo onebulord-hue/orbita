@@ -5,7 +5,7 @@ import { Ico } from './icons'
 
 /** Celular (APK e site em tela estreita): tela inicial + app aberto por cima. */
 export function PhoneShell({ name }: { name: string }) {
-  const [open, setOpen] = useState<string | null>(null)
+  const [open, setOpen] = useState<string | null>(() => (/doc=/.test(location.hash) ? 'docs' : null))
   const [closing, setClosing] = useState(false)
   const close = () => { setClosing(true); setTimeout(() => { setOpen(null); setClosing(false) }, 160) }
 

@@ -4,6 +4,7 @@ import { APPS } from '../apps/registry'
 import { SUBS_CFG } from '../apps/Subscriptions'
 import { FIXED_CFG } from '../apps/Fixed'
 import { useEntries } from '../lib/entries'
+import { brDate, dayOfISO, expiryStatus, hasWarranty, warrantyStatus, type Doc } from '../../supabase/functions/_shared/docs.ts'
 import { brl, cap, greeting } from '../lib/format'
 import { BrandBox, Ico, IconBox } from './icons'
 
@@ -20,6 +21,7 @@ export function Home({ name, onOpen, wide }: { name: string; onOpen: (id: string
   const fin = useEntries('finance', 5000)
   const subs = useEntries('subscriptions')
   const fixed = useEntries('fixed')
+  const docs = useEntries('docs', 3000)
   const rows = fin.items as unknown as Row[]
   const rec = useMemo(() => [...subs.items, ...fixed.items].filter((e) => e.kind === 'item') as unknown as Row[], [subs.items, fixed.items])
   const today = todayBRT()
@@ -48,8 +50,18 @@ export function Home({ name, onOpen, wide }: { name: string; onOpen: (id: string
         out.push({ key: c.id + inv.key, app: 'finance', title: `Fatura ${c.title?.replace(/^Cart[aã]o\s+/i, '')}`, sub: `${shortDay(inv.due)} · fatura ${inv.status === 'aberta' ? 'aberta' : 'fechada'}`, amount: inv.remaining, date: inv.due, icon: 'card' })
       }
     }
+    // documentos que vencem e garantias que acabam no próximo mês
+    for (const e of docs.items) {
+      const d = e as unknown as Doc
+      const x = expiryStatus(d, today)
+      if (d.data?.expires && x.status !== 'sem_validade' && (x.daysLeft ?? 99) >= -7) out.push({ key: d.id + 'v', app: 'docs', title: d.title || 'Documento', sub: `Validade ${brDate(d.data.expires)}`, amount: 0, date: d.data.expires, icon: 'file' })
+      if (hasWarranty(d)) {
+        const w = warrantyStatus(d, today)
+        if (w.end && (w.daysLeft ?? -1) >= 0) out.push({ key: d.id + 'g', app: 'docs', title: `Garantia: ${d.data.warranty?.product || d.title}`, sub: `Comprado em ${brDate(dayOfISO(d.occurred_at))}`, amount: 0, date: w.end, icon: 'shield' })
+      }
+    }
     return out.filter((d) => d.date <= limit).sort((a, b) => a.date.localeCompare(b.date)).slice(0, wide ? 8 : 5)
-  }, [rows, rec, today, byId, wide])
+  }, [rows, rec, today, byId, wide, docs.items])
 
   const first = name.split(' ')[0] || 'você'
 
@@ -88,7 +100,7 @@ export function Home({ name, onOpen, wide }: { name: string; onOpen: (id: string
               <button key={d.key} className="row" onClick={() => onOpen(d.app)}>
                 {d.brand ? <BrandBox name={d.title} icon={d.icon} /> : <IconBox name={d.icon} />}
                 <span className="rm"><b>{d.title}</b><span className="muted small">{d.sub}</span></span>
-                <span className="rr"><b>{brl(d.amount)}</b><span className={`pill ${l.c}`}>{l.t}</span></span>
+                <span className="rr">{d.amount > 0 && <b>{brl(d.amount)}</b>}<span className={`pill ${l.c}`}>{l.t}</span></span>
               </button>
             )
           })}

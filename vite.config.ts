@@ -14,15 +14,15 @@ export default defineConfig({
     __APP_VERSION__: JSON.stringify(version),
     __APP_TARGET__: JSON.stringify(target),
   },
-  // site: também gera verificar.html (confirmação pelo Google)
-  build: target === 'web' ? { rollupOptions: { input: { main: resolve('index.html'), verificar: resolve('verificar.html') } } } : {},
+  // site: também gera verificar.html (confirmação pelo Google) e anexar.html (link do Claude para anexar arquivo)
+  build: target === 'web' ? { rollupOptions: { input: { main: resolve('index.html'), verificar: resolve('verificar.html'), anexar: resolve('anexar.html') } } } : {},
   plugins: [
     react(),
     target === 'web' &&
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: ['favicon.svg', 'icon-192.png', 'icon-512.png'],
-        workbox: { globPatterns: ['**/*.{js,css,html,svg,png}'], navigateFallback: 'index.html', navigateFallbackDenylist: [/verificar/] },
+        workbox: { globPatterns: ['**/*.{js,css,html,svg,png}'], navigateFallback: 'index.html', navigateFallbackDenylist: [/verificar/, /anexar/] },
         manifest: {
           name: 'Órbita',
           short_name: 'Órbita',
