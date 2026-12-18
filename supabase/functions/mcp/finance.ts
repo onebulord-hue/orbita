@@ -3,7 +3,7 @@ import type { SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import {
   EXPENSE_METHODS, INCOME_METHODS, UNKNOWN, accountBalance, addDays, addMonths, analyze, budgetStatus, cardAvailable, cardInvoices, cardUsed, dayOf,
   draftToRow, findByName, invoiceDates, invoiceOf, missingFields, monthName, monthOf, monthSummary, nextCharge, openInvoiceKey, overview,
-  pendings, r2, recurringState, todayBRT, whenLabel, FIN_CAT, isUSD, itemBRL, itemMonthlyBRL, type Card, type Draft, type Invoice, type Row,
+  pendings, r2, recurringState, fillDefaults, todayBRT, whenLabel, FIN_CAT, isUSD, itemBRL, itemMonthlyBRL, type Card, type Draft, type Invoice, type Row,
 } from '../_shared/money.ts'
 import { usdRate } from '../_shared/fx.ts'
 
@@ -16,20 +16,20 @@ const INC_CATS = 'Salário, Freela, Vendas, Investimentos, Presente, Outros'
 const SUB_CATS = 'Streaming, Música, Celular / Internet, Apps / Software, Nuvem, Jogos, Academia, Educação, Clube / Delivery, Outros'
 const FIX_CATS = 'Moradia, Energia, Água, Gás, Internet / TV, Transporte, Educação, Saúde, Seguros, Empréstimo / Financiamento, Impostos, Outros'
 const WHEN = {
-  data: S('Dia: "hoje", "ontem", "anteontem" ou YYYY-MM-DD (ano-mês-dia). Só compra no CARTÃO DE CRÉDITO pode ter data futura: ela cai na fatura certa pelo dia de fechamento do cartão e vale só para aquela fatura, com 1 parcela.'),
-  turno: S('"agora" (só para hoje, acabou de acontecer), "madrugada" (0-6h), "manha" (6-12h), "tarde" (12-18h), "noite" (18-24h) ou "nao_lembro". Se o usuário não disse e não foi agora, PERGUNTE (dia passado). Data futura não precisa de turno.', { enum: ['agora', 'madrugada', 'manha', 'tarde', 'noite', 'nao_lembro'] }),
+  data: S('Dia: "hoje", "ontem", "anteontem", DD/MM ou AAAA-MM-DD. Padrão: hoje. Data FUTURA vale: no cartão cai na fatura certa (1 parcela); na conta fica AGENDADO e só mexe no saldo quando o dia chegar.'),
+  turno: S('"agora", "madrugada", "manha", "tarde", "noite" ou "nao_lembro". Opcional: se não souber, o servidor usa "agora" (hoje) ou "nao_lembro".', { enum: ['agora', 'madrugada', 'manha', 'tarde', 'noite', 'nao_lembro'] }),
   hora: S('Hora exata HH:MM, se o usuário souber (opcional)'),
 }
 const REC = { tipo: S('assinatura (streaming, plano de celular como TIM, apps) ou gasto_fixo (aluguel, luz, água, financiamento…)', { enum: ['assinatura', 'gasto_fixo'] }) }
 const LANC = {
   valor: N('Valor TOTAL em reais (no parcelado, o total da compra). Positivo.'),
   descricao: S('O que foi comprado/pago, ou o que é a entrada. Ex.: "Almoço", "Gasolina", "Salário de dezembro".'),
-  categoria: S(`Gasto e estorno: ${EXP_CATS}. Entrada: ${INC_CATS}.`),
-  conta_ou_cartao: S('Exatamente de onde saiu / para onde foi, com o nome de listar_contas_e_cartoes. Use "Cartão X" para crédito e o nome da conta para Pix/débito/boleto/dinheiro. Se o usuário só disse o banco e ele tem conta E cartão nesse banco, PERGUNTE qual.'),
-  forma: S('Obrigatório quando é CONTA (não cartão; na Carteira é sempre dinheiro). Gasto: Pix, Débito, Boleto, Dinheiro. Entrada: Pix, Transferência, Depósito, Dinheiro.'),
-  parcelas: N('Só no cartão: número de parcelas (1 = à vista). Obrigatório no cartão, exceto com data futura ou fatura (aí é sempre 1).'),
+  categoria: S(`Gasto e estorno: ${EXP_CATS}. Entrada: ${INC_CATS}. Pode usar outra se o usuário pedir (ex.: Dízimo). Padrão: Outros.`),
+  conta_ou_cartao: S('De onde saiu / para onde foi (nome de listar_contas_e_cartoes). Pix, débito, boleto, depósito, transferência ou dinheiro = a CONTA; crédito = o CARTÃO. Basta o nome do banco + a forma: "Santander" com forma Pix vai para a conta Santander.'),
+  forma: S('Na conta: Pix, Débito, Boleto, Dinheiro (gasto) ou Pix, Transferência, Depósito, Dinheiro (entrada). "Crédito" = cartão. Padrão na conta: Pix.'),
+  parcelas: N('Só no cartão: número de parcelas (padrão 1 = à vista). Com data futura ou fatura é sempre 1.'),
   fatura: S('Só compra no cartão: YYYY-MM do VENCIMENTO da fatura onde o valor entra exato, numa parcela só (ex.: lançar o valor de cada fatura mês a mês sem parcelar). Sem data, usa um dia dentro do ciclo dessa fatura.'),
-  quem: S('Gasto: onde comprou / para quem pagou. Entrada: quem mandou. Estorno: quem devolveu. Se o usuário não souber, use "Não sei" (vira pendência). PERGUNTE se ele não disse.'),
+  quem: S('Gasto: onde comprou / para quem pagou. Entrada: quem mandou. Estorno: quem devolveu. Se não souber, deixe vazio: vira "Não sei" (pendência).'),
   ...WHEN,
   confirmar_repetido: B('Só true depois que o usuário confirmar que NÃO é repetido, quando o servidor avisar que parece repetido.'),
 }
@@ -37,13 +37,13 @@ const LANC = {
 export const FIN_TOOLS = [
   {
     name: 'registrar_transacao',
-    description: 'Registra um GASTO (despesa), uma ENTRADA (receita) ou um ESTORNO (dinheiro de uma compra que voltou). Todas as informações são obrigatórias: se faltar algo, PERGUNTE ao usuário antes (o servidor recusa e lista o que falta). Compra no cartão entra na hora na fatura certa. No cartão de crédito dá para lançar compra ou fatura FUTURA: use data futura (cai na fatura pelo dia de fechamento) ou fatura=AAAA-MM com o valor exato daquela fatura; vale só para aquela fatura, com 1 parcela. Para dinheiro entre contas do próprio usuário use transferir_entre_contas (não é entrada nem gasto). Depois de salvar, conte ao usuário os "efeitos" e os "avisos".',
-    inputSchema: { type: 'object', properties: { tipo: S('despesa, receita ou estorno', { enum: ['despesa', 'receita', 'estorno'] }), ...LANC }, required: ['tipo', 'valor', 'descricao', 'categoria', 'conta_ou_cartao', 'quem'] },
+    description: 'Registra um GASTO (despesa), uma ENTRADA (receita) ou um ESTORNO. Registre DIRETO com o que o usuário disse: só valor, tipo e conta/cartão são necessários; o servidor completa o resto (forma Pix, 1 parcela, hoje, turno, categoria Outros, quem "Não sei") e devolve em "preenchido_automaticamente" o que completou. Compra no cartão entra na fatura certa. Data futura vale (cartão: na fatura; conta: agendado). Pagamento de FATURA de cartão vai sozinho para pagar_fatura. Dinheiro entre contas do próprio usuário: transferir_entre_contas. Depois de salvar, conte os "efeitos" e "avisos".',
+    inputSchema: { type: 'object', properties: { tipo: S('despesa, receita ou estorno', { enum: ['despesa', 'receita', 'estorno'] }), ...LANC }, required: ['tipo', 'valor', 'conta_ou_cartao'] },
   },
   {
     name: 'transferir_entre_contas',
     description: 'Dinheiro entre duas contas DO PRÓPRIO usuário (ex.: Nubank → Inter, saque para a Carteira). Não conta como entrada nem como gasto do mês.',
-    inputSchema: { type: 'object', properties: { valor: N('Valor'), de: S('Conta de origem'), para: S('Conta de destino'), ...WHEN, confirmar_repetido: LANC.confirmar_repetido }, required: ['valor', 'de', 'para', 'data', 'turno'] },
+    inputSchema: { type: 'object', properties: { valor: N('Valor'), de: S('Conta de origem'), para: S('Conta de destino'), ...WHEN, confirmar_repetido: LANC.confirmar_repetido }, required: ['valor', 'de', 'para'] },
   },
   {
     name: 'editar_lancamento',
@@ -93,8 +93,22 @@ export const FIN_TOOLS = [
     description: 'Registra o pagamento (total, parcial ou a mais) de uma fatura, saindo de uma conta. Não é gasto (os gastos foram as compras). Pagar a mais vira crédito na próxima.',
     inputSchema: { type: 'object', properties: {
       cartao: S('Nome do cartão'), conta: S('Conta de onde saiu (padrão: a conta de pagamento do cartão)'),
-      valor: N('Valor pago (padrão: o que falta)'), mes: S('YYYY-MM do vencimento (padrão: a mais antiga em aberto)'),
+      valor: N('Valor pago (padrão: o que falta)'), mes: S('YYYY-MM do vencimento (padrão: a mais antiga em aberto)'), data: S('Dia do pagamento (padrão: hoje)'),
     }, required: ['cartao'] },
+  },
+  {
+    name: 'apagar_lancamento',
+    description: 'Apaga um lançamento de Finanças (gasto, entrada, estorno, transferência, pagamento de fatura ou ajuste) pelo id de listar_lancamentos / ver_fatura. Confirme com o usuário antes.',
+    inputSchema: { type: 'object', properties: { id: S('id do lançamento') }, required: ['id'] },
+  },
+  {
+    name: 'editar_conta_ou_cartao',
+    description: 'Altera uma conta ou cartão: nome, banco, dia de fechamento/vencimento, limite, conta que paga a fatura, arquivar ou reativar. Para corrigir o saldo use ajustar_saldo.',
+    inputSchema: { type: 'object', properties: {
+      nome: S('Nome atual (de listar_contas_e_cartoes)'), novo_nome: S('Novo nome'), banco: S(`Um de: ${BANKS}`),
+      dia_fechamento: N('Cartão: novo dia de fechamento'), dia_vencimento: N('Cartão: novo dia de vencimento'), limite: N('Cartão: novo limite'),
+      conta_pagamento: S('Cartão: conta que paga a fatura'), arquivar: B('true arquiva (some das listas), false reativa'),
+    }, required: ['nome'] },
   },
   {
     name: 'resumo_financeiro',
@@ -185,7 +199,7 @@ export async function runFinance(db: SupabaseClient, user_id: string, name: stri
   try {
     return await run(db, user_id, name, a)
   } catch (e) {
-    if (e instanceof Ask) throw new Error(`PERGUNTE AO USUÁRIO antes de tentar de novo: ${e.message}`)
+    if (e instanceof Ask) return { ok: false, nada_foi_salvo: true, pergunte_ao_usuario: e.message }
     throw e
   }
 }
@@ -220,12 +234,17 @@ async function run(db: SupabaseClient, user_id: string, name: string, a: any): P
   }
   const needCard = (n?: string) => { const x = findByName(cards, n); if (!x) throw new Ask(`Cartão "${n}" não encontrado. ${names()}`); return x }
   /** Regra: "Nubank" com conta E cartão Nubank é ambíguo → perguntar. */
-  const resolve = (n: string, allowCards = true): { account_id?: string; card_id?: string } => {
-    const t = norm(n)
-    const wantsCard = /cartao|credito/.test(t), wantsAcct = /\bconta\b|debito|pix|carteira|dinheiro|boleto/.test(t)
+  /** Regra: o nome exato vence; a forma decide entre conta e cartão (Pix/débito/boleto/depósito → conta; crédito/parcelas/fatura → cartão). */
+  const resolve = (n: string, allowCards = true, hint: { forma?: string; parcelas?: number; fatura?: string } = {}): { account_id?: string; card_id?: string } => {
+    const t = norm(n), f = norm(hint.forma || '')
+    const wantsCard = /cartao|credito/.test(t) || /credito/.test(f) || Number(hint.parcelas) > 1 || !!hint.fatura
+    const wantsAcct = /\bconta\b|debito|pix|carteira|dinheiro|boleto/.test(t) || /pix|debito|boleto|dinheiro|deposito|transfer|ted|doc/.test(f)
+    const exactC = cards.find((x) => norm(x.title || '') === t), exactA = accounts.find((x) => norm(x.title || '') === t)
+    if (allowCards && exactC && !wantsAcct) return { card_id: exactC.id }
+    if (exactA && !wantsCard) return { account_id: exactA.id }
     const c = allowCards && !wantsAcct ? findByName(cards, n) : undefined
-    const ac = !wantsCard ? findByName(accounts, n) || (/dinheiro|especie/.test(t) ? wallet() : undefined) : undefined
-    if (c && ac) throw new Ask(`"${n}" pode ser a CONTA ${ac.title} (Pix/débito) ou o ${c.title} (crédito). Pergunte qual foi e use conta_ou_cartao "${ac.title}" ou "${c.title}".`)
+    const ac = !wantsCard || !allowCards ? findByName(accounts, n) || (/dinheiro|especie/.test(t) ? wallet() : undefined) : undefined
+    if (c && ac) throw new Ask(`Foi no crédito (${c.title}) ou saiu da conta ${ac.title} (Pix/débito)? Responda e mande de novo com forma "Crédito" ou "Pix".`)
     if (c) return { card_id: c.id }
     if (ac) return { account_id: ac.id }
     throw new Ask(`"${n}" não encontrado. ${names()} Se for uma conta ou cartão novo, cadastre antes (cadastrar_conta / cadastrar_cartao).`)
@@ -239,7 +258,8 @@ async function run(db: SupabaseClient, user_id: string, name: string, a: any): P
     de: title(r.data?.from_account_id) || undefined, para: title(r.data?.to_account_id) || undefined, registrado_por: r.source,
   })
   /** valida, checa repetido, salva e devolve os efeitos */
-  const saveDraft = async (d: Draft, confirm: boolean, editId?: string, keep: Record<string, unknown> = {}) => {
+  const saveDraft = async (d0: Draft, confirm: boolean, editId?: string, keep: Record<string, unknown> = {}) => {
+    const { draft: d, filled } = fillDefaults(d0, rows)
     const miss = missingFields(d, rows)
     if (d.period === 'agora' && d.day && d.day !== todayBRT()) miss.push('turno ("agora" só vale para hoje)')
     if (miss.length) throw new Ask(`Faltam informações: ${miss.join('; ')}.`)
@@ -252,11 +272,11 @@ async function run(db: SupabaseClient, user_id: string, name: string, a: any): P
       throw new Ask(`Parece repetido: já existe ${fx.duplicates.map((x) => `"${x.title || x.data?.category}" de R$ ${x.amount} em ${whenLabel(x)}${x.data?.invoice ? ` (fatura ${x.data.invoice})` : ''}`).join(', ')}. Confirme com o usuário se é outro lançamento; se for, repita com confirmar_repetido=true.`)
     }
     const saved = editId ? await update(editId, row) : await insert('finance', row)
-    return { ok: true, id: saved.id, salvo: brief(saved), efeitos: fx.effects, avisos: fx.warnings }
+    return { ok: true, id: saved.id, salvo: brief(saved), efeitos: fx.effects, avisos: fx.warnings, ...(filled.length ? { preenchido_automaticamente: filled } : {}), ...(saved.data?.scheduled && !saved.data?.card_id ? { agendado: `Só mexe no saldo em ${saved.occurred_at.slice(8, 10)}/${saved.occurred_at.slice(5, 7)}.` } : {}) }
   }
   const draftFrom = (x: any, base: Partial<Draft> = {}): Draft => {
     const kind = (x.tipo ? ({ despesa: 'expense', gasto: 'expense', receita: 'income', entrada: 'income', estorno: 'refund' } as Record<string, any>)[norm(x.tipo)] : base.kind) || 'expense'
-    const src = x.conta_ou_cartao ? resolve(String(x.conta_ou_cartao), kind !== 'income') : { account_id: base.account_id, card_id: base.card_id }
+    const src = x.conta_ou_cartao ? resolve(String(x.conta_ou_cartao), kind !== 'income', { forma: x.forma, parcelas: x.parcelas, fatura: x.fatura }) : { account_id: base.account_id, card_id: base.card_id }
     const invoice = x.fatura !== undefined ? parseInvoice(x.fatura) : base.invoice
     let day = x.data !== undefined ? parseDay(x.data) : base.day, period = x.turno !== undefined ? parsePeriod(x.turno) : base.period
     const card = cards.find((c) => c.id === src.card_id)
@@ -270,7 +290,7 @@ async function run(db: SupabaseClient, user_id: string, name: string, a: any): P
       title: x.descricao ?? base.title,
       category: x.categoria ?? base.category,
       account_id: src.account_id, card_id: src.card_id,
-      method: x.forma !== undefined ? parseMethod(x.forma, kind) : src.card_id ? undefined : base.method,
+      method: x.forma !== undefined && !src.card_id ? parseMethod(x.forma, kind) : src.card_id ? undefined : base.method,
       installments: x.parcelas !== undefined ? Number(x.parcelas) : src.card_id ? base.installments : undefined,
       counterpart: x.quem !== undefined ? (/^n[aã]o sei$/i.test(String(x.quem).trim()) ? UNKNOWN : String(x.quem)) : base.counterpart,
       day, period, invoice,
@@ -279,12 +299,19 @@ async function run(db: SupabaseClient, user_id: string, name: string, a: any): P
   }
 
   switch (name) {
-    case 'registrar_transacao':
+    case 'registrar_transacao': {
+      const txt = norm(`${a.descricao || ''} ${a.quem || ''} ${a.categoria || ''}`)
+      if ((!a.tipo || /despesa|gasto/.test(norm(a.tipo))) && /\bfatura\b/.test(txt) && !/cartao|credito/.test(norm(`${a.conta_ou_cartao} ${a.forma || ''}`))) {
+        const ac0 = findByName(accounts, a.conta_ou_cartao)
+        const card = cards.find((c) => txt.includes(norm(c.title || '').replace(/cartao\s*/, ''))) || cards.find((c) => c.data?.pay_account_id === ac0?.id) || (cards.length === 1 ? cards[0] : undefined)
+        if (ac0 && card) return { ...(await run(db, user_id, 'pagar_fatura', { cartao: card.title, conta: ac0.title, valor: a.valor, data: a.data })) as object, observacao: 'Era pagamento de fatura: registrei como pagamento da fatura do cartão (não conta como gasto do mês, os gastos são as compras).' }
+      }
       return saveDraft(draftFrom(a), !!a.confirmar_repetido)
+    }
 
     case 'transferir_entre_contas': {
       const de = needAccount(a.de), para = needAccount(a.para)
-      return saveDraft({ kind: 'transfer', amount: Math.abs(Number(a.valor)), from_account_id: de.id, to_account_id: para.id, day: parseDay(a.data), period: parsePeriod(a.turno), time: a.hora }, !!a.confirmar_repetido)
+      return saveDraft({ kind: 'transfer', amount: Math.abs(Number(a.valor)), from_account_id: de.id, to_account_id: para.id, day: parseDay(a.data), period: a.turno ? parsePeriod(a.turno) : undefined, time: a.hora }, !!a.confirmar_repetido)
     }
 
     case 'editar_lancamento': {
@@ -384,22 +411,50 @@ async function run(db: SupabaseClient, user_id: string, name: string, a: any): P
     case 'pagar_fatura': {
       const c = needCard(a.cartao)
       const invs = cardInvoices(rows, c)
-      const inv = a.mes ? invs.find((i) => i.key === a.mes) : invs.find((i) => i.status === 'vencida' || i.status === 'fechada') || invs.find((i) => i.key === openInvoiceKey(c))
-      if (!inv) throw new Error('Fatura não encontrada')
+      const payDay = a.data ? parseDay(a.data)! : todayBRT()
+      const mes = a.mes ? parseInvoice(a.mes) : undefined
+      // sem mês: a fatura que vence mais perto do dia do pagamento (a vencida/fechada mais antiga, senão a aberta)
+      const inv = mes ? invs.find((i) => i.key === mes) : invs.find((i) => (i.status === 'vencida' || i.status === 'fechada') && i.remaining > 0) || invs.find((i) => i.key === openInvoiceKey(c, payDay))
+      const key = inv?.key || mes || openInvoiceKey(c, payDay)
       const ac = a.conta ? needAccount(a.conta) : accounts.find((x) => x.id === c.data.pay_account_id)
       if (!ac) throw new Ask(`De qual conta saiu o pagamento da fatura do ${c.title}? ${names()}`)
-      const valor = Number(a.valor) || inv.remaining
-      if (!valor) return { ok: false, mensagem: 'Essa fatura não tem nada a pagar.', fatura: invoiceView(inv) }
-      await insert('finance', { kind: 'invoice_payment', amount: valor, title: `Fatura ${c.title}`, occurred_at: new Date().toISOString(), data: { card_id: c.id, invoice: inv.key, account_id: ac.id } })
+      const valor = Math.abs(Number(a.valor)) || inv?.remaining || 0
+      if (!valor) throw new Ask(`Quanto foi pago na fatura de ${monthName(key)} do ${c.title}? (as compras dessa fatura não estão lançadas no Órbita, então preciso do valor)`)
+      await insert('finance', { kind: 'invoice_payment', amount: valor, title: `Fatura ${c.title}`, occurred_at: new Date(`${payDay}T12:00:00-03:00`).toISOString(), data: { card_id: c.id, invoice: key, account_id: ac.id, period: 'nao_lembro' } })
       const after = await load()
       const list2 = cardInvoices(after, c)
-      const inv2 = list2.find((i) => i.key === inv.key)!
-      const next = list2.find((i) => i.key === addMonths(inv.key, 1))
+      const inv2 = list2.find((i) => i.key === key)
+      const next = list2.find((i) => i.key === addMonths(key, 1))
       return {
-        ok: true, pago: valor, fatura: monthName(inv.key), status: inv2.status, falta: inv2.remaining,
+        ok: true, pago: valor, fatura: monthName(key), status: inv2?.status, falta: inv2?.remaining,
         credito_na_proxima: next?.credit || undefined, saldo_da_conta: { [ac.title!]: accountBalance(after, ac) },
         regra: 'Pagamento de fatura não conta como gasto do mês.',
       }
+    }
+    case 'apagar_lancamento': {
+      const r = rows.find((x) => x.id === a.id)
+      if (!r || ['account', 'card', 'budget'].includes(r.kind)) throw new Error('Lançamento não encontrado. Use listar_lancamentos para pegar o id.')
+      const { error } = await db.from('entries').delete().eq('id', r.id).eq('user_id', user_id)
+      if (error) throw new Error(error.message)
+      const after = await load()
+      const ac = accounts.find((x) => x.id === (r.data?.account_id || r.data?.from_account_id))
+      return { ok: true, apagado: brief(r), ...(ac ? { saldo_da_conta: { [ac.title!]: accountBalance(after, ac) } } : {}) }
+    }
+    case 'editar_conta_ou_cartao': {
+      const all = rows.filter((r) => r.kind === 'account' || r.kind === 'card')
+      const x = all.find((r) => norm(r.title || '') === norm(a.nome)) || findByName(all, a.nome)
+      if (!x) throw new Ask(`"${a.nome}" não encontrado. ${names()}`)
+      const data = { ...(x.data || {}) }
+      if (a.banco !== undefined) data.bank = a.banco
+      if (a.arquivar !== undefined) data.archived = !!a.arquivar
+      if (x.kind === 'card') {
+        if (a.dia_fechamento !== undefined) data.closing_day = Number(a.dia_fechamento)
+        if (a.dia_vencimento !== undefined) data.due_day = Number(a.dia_vencimento)
+        if (a.limite !== undefined) data.limit = Number(a.limite) || null
+        if (a.conta_pagamento !== undefined) data.pay_account_id = needAccount(a.conta_pagamento).id
+      }
+      const saved = await update(x.id, { data, ...(a.novo_nome ? { title: String(a.novo_nome).trim() } : {}) })
+      return { ok: true, [x.kind === 'card' ? 'cartao' : 'conta']: saved.title, arquivado: !!data.archived || undefined, ...(x.kind === 'card' ? { fecha_dia: data.closing_day, vence_dia: data.due_day, limite: data.limit, regra: 'Compras já lançadas continuam na fatura em que entraram.' } : {}) }
     }
     case 'resumo_financeiro': {
       const mes = a.mes || monthOf(new Date().toISOString())

@@ -187,15 +187,18 @@ async function runTool(user_id: string, name: string, a: any): Promise<unknown> 
 
 const INSTRUCTIONS = `Órbita é a central de apps pessoal do usuário (Finanças com contas/cartões/faturas, Assinaturas, Gastos fixos, Documentos e garantias; dados antigos de Saúde, Tarefas, Hábitos, Notas).
 
-REGRAS DE FINANÇAS (o servidor aplica; siga-as na conversa):
-1. Todas as informações são obrigatórias. Antes de registrar, garanta: valor, o que foi, categoria, conta ou cartão, forma (se conta) ou parcelas (se cartão), quem/onde, dia e turno. Se faltar algo, PERGUNTE ao usuário em uma única mensagem curta. Não invente. "Não sei" é resposta válida para quem/onde (vira pendência).
-2. Se o usuário está contando algo que acabou de acontecer: data "hoje" e turno "agora". Se foi antes: pergunte o dia e o turno (madrugada, manhã, tarde, noite) ou a hora, se ele não disse.
-3. Chame listar_contas_e_cartoes para saber os nomes. Se ele disser só o banco (ex.: "Nubank") e existir conta E cartão desse banco, pergunte se foi no crédito ou na conta.
-4. Dinheiro entre contas do próprio usuário é transferir_entre_contas: NÃO é entrada nem gasto. Pagar fatura é pagar_fatura: NÃO é gasto. Dinheiro de compra que voltou é estorno.
-5. Compra no cartão entra na hora na fatura certa; o servidor calcula. Não pergunte a fatura.
-6. Se o servidor disser "PERGUNTE AO USUÁRIO", faça exatamente isso e só tente de novo com a resposta. Se disser que parece repetido, confirme com o usuário antes de repetir com confirmar_repetido=true.
-7. Depois de salvar, responda em 1 ou 2 frases com o essencial dos "efeitos" (fatura em que entrou, saldo novo) e TODOS os "avisos".
-8. Use pendencias para lembrar o que falta (faturas, cobranças do dia, "Não sei") quando o usuário pedir um resumo ou abrir a conversa sobre dinheiro.
+VOCÊ É O ADMINISTRADOR DESTA CONTA: o usuário quer que você registre e corrija tudo direto, sem burocracia. O servidor aplica as regras do app (faturas, saldos, parcelas) e completa o que faltar.
+
+FINANÇAS:
+1. Registre na hora com o que o usuário disse. Só valor, tipo e conta/cartão são necessários. O resto o servidor completa (forma Pix na conta, 1 parcela no cartão, hoje, turno, categoria Outros, quem "Não sei") e devolve em "preenchido_automaticamente": conte ao usuário o que foi completado. NÃO faça perguntas antes de registrar, a não ser que o valor ou a conta/cartão não tenham sido ditos.
+2. Banco + forma basta: "Pix do Santander" = conta Santander com forma Pix; "no crédito do Santander" = Cartão Santander. Mande sempre a forma quando o usuário disser.
+3. Se a resposta vier com ok=false e "pergunte_ao_usuario": NADA foi salvo; faça a pergunta, e com a resposta chame de novo já com o dado (ex.: forma "Pix" ou "Crédito"). Nunca repita a mesma chamada igual.
+4. Dinheiro entre contas do próprio usuário: transferir_entre_contas. Pagar fatura de cartão: pagar_fatura (com mes, valor e data se o usuário disser); se você mandar como gasto "fatura", o servidor converte sozinho. Dinheiro que voltou: estorno.
+5. Data futura vale: no cartão entra na fatura certa (ou use fatura=AAAA-MM com o valor exato de cada fatura); na conta fica agendado e só mexe no saldo no dia.
+6. Corrigir: editar_lancamento (qualquer campo), apagar_lancamento, editar_conta_ou_cartao, ajustar_saldo. Para achar o id: listar_lancamentos ou ver_fatura.
+7. Se disser que parece repetido, confirme com o usuário e repita com confirmar_repetido=true.
+8. Depois de salvar, responda em 1 ou 2 frases: o essencial dos "efeitos" (fatura, saldo novo), o que foi completado e os "avisos".
+9. Assinaturas em dólar: cadastrar_recorrente com moeda USD (e automatico=true se o usuário quiser que lance sozinho no dia).
 
 DOCUMENTOS E GARANTIAS:
 1. Quando o usuário mandar um arquivo (foto, PDF, nota fiscal, documento) ou pedir para guardar algo: leia o arquivo e chame guardar_documento preenchendo o máximo (titulo claro, pasta, tipo, data, valor, emitido_por/loja, numero, validade, titular, conteudo com o texto/dados principais, etiquetas).
@@ -213,7 +216,7 @@ async function handle(user_id: string, msg: any) {
   const ok = (result: unknown) => ({ jsonrpc: '2.0', id, result })
   switch (method) {
     case 'initialize':
-      return ok({ protocolVersion: params?.protocolVersion || '2025-06-18', capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'orbita', title: 'Órbita', version: '1.2.0' }, instructions: INSTRUCTIONS })
+      return ok({ protocolVersion: params?.protocolVersion || '2025-06-18', capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'orbita', title: 'Órbita', version: '1.8.0' }, instructions: INSTRUCTIONS })
     case 'ping':
       return ok({})
     case 'tools/list':

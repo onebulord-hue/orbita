@@ -219,8 +219,10 @@ export const cardAvailable = (rows: Row[], card: Card) => (n(card.data.limit) ? 
 export function accountBalance(rows: Row[], account: Row) {
   const id = account.id
   let b = n(account.data?.initial)
+  const today = todayBRT()
   for (const r of rows) {
     const d = r.data || {}
+    if (d.scheduled && !d.card_id && dayOf(r.occurred_at) > today) continue // agendado: entra no saldo no dia
     const v = n(r.amount)
     if (r.kind === 'income' && d.account_id === id) b += v
     else if (r.kind === 'refund' && d.account_id === id && !d.card_id) b += v
@@ -567,9 +569,33 @@ export function missingFields(d: Draft, rows: Row[] = [], today = todayBRT()): s
   }
   if (!d.day) miss.push('dia')
   else if (!/^\d{4}-\d{2}-\d{2}$/.test(d.day) || Number.isNaN(Date.parse(`${d.day}T12:00:00-03:00`))) miss.push('dia válido no formato AAAA-MM-DD')
-  else if (d.day > today && !(d.kind === 'expense' && d.card_id)) miss.push('um dia que já passou (só compra no cartão de crédito pode ter data futura)')
   if (d.day && d.day < today && !d.period && !d.time) miss.push('turno (madrugada, manhã, tarde, noite ou "não lembro")')
   return miss
+}
+
+/**
+ * Modo administrador (Claude): completa o que faltou em vez de recusar, e diz o que completou.
+ * Forma na conta → Pix; parcelas no cartão → 1; quem → "Não sei" (vira pendência); dia → hoje;
+ * turno → "agora" (hoje) ou "não lembro" (outro dia); categoria → Outros; descrição → quem/categoria.
+ */
+export function fillDefaults(d: Draft, rows: Row[] = [], today = todayBRT()): { draft: Draft; filled: string[] } {
+  const x: Draft = { ...d }
+  const filled: string[] = []
+  if (x.kind === 'transfer') {
+    if (!x.day) { x.day = today; filled.push('dia: hoje') }
+    if (!x.period && !x.time) { x.period = x.day === today ? 'agora' : 'nao_lembro'; if (x.day !== today) filled.push('turno: não lembro') }
+    return { draft: x, filled }
+  }
+  if (!x.category?.trim()) { x.category = 'Outros'; filled.push('categoria: Outros') }
+  if (!x.counterpart?.trim()) { x.counterpart = UNKNOWN; filled.push('quem: "Não sei" (fica nas pendências)') }
+  if (!x.title?.trim()) { x.title = x.counterpart && x.counterpart !== UNKNOWN ? x.counterpart : x.category; filled.push(`descrição: ${x.title}`) }
+  const isWallet = rows.find((r) => r.id === x.account_id)?.data?.bank === 'Carteira'
+  if (x.account_id && !x.method && (x.kind === 'expense' || x.kind === 'income')) { x.method = isWallet ? 'Dinheiro' : 'Pix'; if (!isWallet) filled.push('forma: Pix') }
+  if (!x.day) { x.day = today; filled.push('dia: hoje') }
+  if (x.kind === 'expense' && x.card_id && !(n(x.installments) >= 1)) { x.installments = 1; if (!isFutureCard(x, today)) filled.push('parcelas: 1 (à vista)') }
+  if (!x.period && !x.time) { x.period = x.day === today ? 'agora' : 'nao_lembro'; if (x.day < today) filled.push('turno: não lembro') }
+  if (x.period === 'agora' && x.day !== today) x.period = 'nao_lembro'
+  return { draft: x, filled }
 }
 
 export type NewRow = { kind: string; amount: number; title: string | null; occurred_at: string; data: Record<string, any> }
@@ -579,7 +605,7 @@ export function draftToRow(d: Draft, rows: Row[]): NewRow {
   const w = whenOf(d.day, d.period, d.time)
   const base: Record<string, any> = { period: w.period, ...(w.time ? { time: w.time } : {}) }
   if (d.kind === 'transfer') {
-    return { kind: 'transfer', amount: r2(n(d.amount)), title: d.title?.trim() || 'Transferência entre contas', occurred_at: w.iso, data: { ...base, from_account_id: d.from_account_id, to_account_id: d.to_account_id } }
+    return { kind: 'transfer', amount: r2(n(d.amount)), title: d.title?.trim() || 'Transferência entre contas', occurred_at: w.iso, data: { ...base, from_account_id: d.from_account_id, to_account_id: d.to_account_id, ...(d.day && d.day > todayBRT() ? { scheduled: true } : {}) } }
   }
   const data: Record<string, any> = { ...base, category: d.category, counterpart: d.counterpart?.trim() || UNKNOWN }
   if (d.card_id) {
@@ -592,6 +618,7 @@ export function draftToRow(d: Draft, rows: Row[]): NewRow {
     if (isFutureCard(d)) { data.installments = 1; data.scheduled = true }
   } else {
     data.account_id = d.account_id
+    if (d.day && d.day > todayBRT()) data.scheduled = true // agendado: só mexe no saldo quando o dia chegar
     const acct = rows.find((r) => r.id === d.account_id)
     data.method = acct?.data?.bank === 'Carteira' ? 'Dinheiro' : d.method
   }

@@ -73,7 +73,7 @@ t('campos obrigatórios', () => {
   assert.deepEqual(M.missingFields({ kind: 'expense', amount: 10, title: 'x', category: 'Outros', account_id: 'W', counterpart: 'y', day: TODAY }, [acc('W', 0, 'Carteira') as any], TODAY), [], 'carteira = dinheiro')
   assert.ok(M.missingFields({ kind: 'income', amount: 10, title: 'x', category: 'Outros', card_id: 'cc', counterpart: 'y', day: TODAY }, [], TODAY).some((m) => m.includes('cartão')))
   assert.deepEqual(M.missingFields({ kind: 'expense', amount: 10, title: 'x', category: 'Outros', card_id: 'cc', counterpart: 'y', day: '2027-03-20' }, [], TODAY), [], 'cartão aceita data futura sem turno nem parcelas')
-  assert.ok(M.missingFields({ kind: 'expense', amount: 10, title: 'x', category: 'Outros', account_id: 'W', counterpart: 'y', day: '2026-12-20' }, [acc('W', 0, 'Carteira') as any], TODAY).some((m) => m.includes('futura')), 'conta não aceita futuro')
+  assert.deepEqual(M.missingFields({ kind: 'expense', amount: 10, title: 'x', category: 'Outros', account_id: 'W', counterpart: 'y', day: '2026-12-20' }, [acc('W', 0, 'Carteira') as any], TODAY), [], 'conta aceita futuro (agendado)')
   assert.ok(M.missingFields({ kind: 'expense', amount: 10, title: 'x', category: 'Outros', card_id: 'cc', installments: 3, counterpart: 'y', day: '2027-03-20' }, [], TODAY).some((m) => m.includes('parcelas = 1')))
   assert.ok(M.missingFields({ kind: 'transfer', amount: 10, from_account_id: 'A', to_account_id: 'A', day: TODAY }, [], TODAY).some((m) => m.includes('mesma')))
 })
@@ -158,5 +158,18 @@ t('assinatura em dólar: cobrança automática no dia com a cotação, uma vez p
   assert.equal(M.itemBRL(it), 110, 'usa a última cotação guardada')
   assert.equal(M.autoChargeRow({ ...it, data: { ...it.data, auto_since: '2026-12-16' } }, 'subscriptions', rows, 5.79, '2026-12-20'), null, 'não cobra mês que venceu antes de ligar')
   assert.equal(M.pendings(rows, [it], '2026-12-15').filter((p) => p.type === 'cobranca').length, 0, 'automático não vira pendência no dia')
+})
+t('administrador: completa o que falta e agendado só mexe no saldo no dia', () => {
+  const rows: any[] = [acc('A', 100), card]
+  const { draft, filled } = M.fillDefaults({ kind: 'expense', amount: 400, account_id: 'A' }, rows, TODAY)
+  assert.deepEqual(M.missingFields(draft, rows, TODAY), [])
+  assert.equal(draft.method, 'Pix'); assert.equal(draft.counterpart, M.UNKNOWN); assert.equal(draft.category, 'Outros'); assert.equal(draft.period, 'agora')
+  assert.ok(filled.some((f) => f.startsWith('forma')))
+  const past = M.fillDefaults({ kind: 'expense', amount: 6, title: 'x', category: 'Outros', card_id: 'cc', counterpart: 'y', day: '2026-12-09' }, rows, TODAY).draft
+  assert.equal(past.installments, 1); assert.equal(past.period, 'nao_lembro')
+  assert.deepEqual(M.missingFields(past, rows, TODAY), [])
+  const sched = M.draftToRow({ kind: 'expense', amount: 50, title: 'x', category: 'Outros', account_id: 'A', method: 'Pix', counterpart: 'y', day: '2099-01-10', period: 'nao_lembro' }, rows)
+  assert.equal(sched.data.scheduled, true)
+  assert.equal(M.accountBalance([...rows, { ...sched, id: 's1' }] as any, rows[0]), 100, 'agendado não mexe no saldo antes do dia')
 })
 console.log(`${ok} testes passaram`)

@@ -3,7 +3,7 @@ import type { Entry } from '../../lib/entries'
 import { brl } from '../../lib/format'
 import { Sheet } from '../../shell/ui'
 import {
-  EXPENSE_METHODS, INCOME_METHODS, PERIODS, UNKNOWN, addDays, addMonths, analyze, brt, dayOf, draftToRow, invoiceDates, missingFields, monthName, openInvoiceKey, pad, todayBRT,
+  EXPENSE_METHODS, INCOME_METHODS, PERIODS, UNKNOWN, addDays, addMonths, analyze, brt, dayOf, draftToRow, fillDefaults, invoiceDates, missingFields, monthName, openInvoiceKey, pad, todayBRT,
   type Card, type Draft, type NewRow, type Row, type TxKind,
 } from '../../../supabase/functions/_shared/money.ts'
 import { SourcePicker, sourceOf, type Source } from './banks'
@@ -86,7 +86,9 @@ export function TxForm({ rows, accounts, cards, init = 'expense', edit, presetCa
       period: future ? (inv ? 'nao_lembro' : period || undefined) : whenSel === 'agora' ? 'agora' : period || undefined,
       time: future || whenSel === 'agora' ? (future && !inv ? time || undefined : undefined) : time || undefined,
     }
-  const miss = missingFields(draft, rows, today)
+  // só valor e conta/cartão são obrigatórios; o resto vem com padrão (forma Pix, 1x, quem "Não sei", turno "não lembro", categoria Outros)
+  const final = fillDefaults(draft, rows, today).draft
+  const miss = missingFields(final, rows, today)
 
   const build = (d: Draft): NewRow => {
     const row = draftToRow(d, rows)
@@ -103,13 +105,13 @@ export function TxForm({ rows, accounts, cards, init = 'expense', edit, presetCa
   const preview = useMemo(() => {
     const ready = v > 0 && (kind === 'transfer' ? from && to && from.id !== to.id : src)
     if (!ready) return null
-    return analyze(rows, build({ ...draft, title: draft.title || 'x', category: draft.category || 'a categoria escolhida', counterpart: draft.counterpart || 'x', day }), e?.id, today)
-  }, [JSON.stringify(draft), rows])
+    return analyze(rows, build({ ...final, day }), e?.id, today)
+  }, [JSON.stringify(final), rows])
 
   const switchKind = (k: TxKind) => {
     setKind(k)
     setCategory('')
-    setMethod('')
+    setMethod(src?.type === 'account' && k !== 'transfer' ? 'Pix' : '')
     setDupOk(false)
     if ((k === 'income' || k === 'transfer') && src?.type === 'card') setSrc(null)
   }
@@ -122,7 +124,7 @@ export function TxForm({ rows, accounts, cards, init = 'expense', edit, presetCa
     if (preview?.duplicates.length && !dupOk) { setDupOk(true); return }
     setBusy(true)
     try {
-      await onSave(build(draft), e?.id)
+      await onSave(build(final), e?.id)
       onClose()
     } catch (x: any) {
       setErr(x?.message || 'Não foi possível salvar')
@@ -172,11 +174,11 @@ export function TxForm({ rows, accounts, cards, init = 'expense', edit, presetCa
           </>
         ) : (
           <>
-            <Field label={kind === 'income' ? 'O que é?' : kind === 'refund' ? 'O que foi devolvido?' : 'O que foi?'} need={need(!title.trim())}>
+            <Field label={kind === 'income' ? 'O que é?' : kind === 'refund' ? 'O que foi devolvido?' : 'O que foi?'} hint={!title.trim() ? 'Opcional: se deixar vazio, usa o nome de quem ou a categoria.' : undefined}>
               <input placeholder={kind === 'income' ? 'Ex.: Salário de dezembro, venda do celular' : kind === 'refund' ? 'Ex.: Tênis devolvido, parte da pizza' : 'Ex.: Almoço, gasolina, tênis'} value={title} onChange={(x) => setTitle(x.target.value)} />
             </Field>
             <Field label={kind === 'income' ? 'Entrou em' : kind === 'refund' ? 'Voltou para' : 'Pago com'} need={need(has('conta'))}>
-              <SourcePicker label="" accounts={accounts} cards={kind === 'income' ? [] : cards} allowCards={kind !== 'income'} value={src} onChange={(s) => { setSrc(s); setMethod(''); setDupOk(false) }} />
+              <SourcePicker label="" accounts={accounts} cards={kind === 'income' ? [] : cards} allowCards={kind !== 'income'} value={src} onChange={(s) => { setSrc(s); setMethod(s?.type === 'account' ? (method || 'Pix') : ''); setDupOk(false) }} />
             </Field>
             {cardExpense && (
               <Field label="Fatura" hint={inv ? 'O valor entra inteiro nesta fatura, numa parcela só.' : 'A compra cai na fatura pelo dia de fechamento do cartão.'}>
@@ -194,17 +196,16 @@ export function TxForm({ rows, accounts, cards, init = 'expense', edit, presetCa
               </Field>
             )}
             {(kind === 'expense' || kind === 'income') && src?.type === 'account' && !isWallet && (
-              <Field label={kind === 'income' ? 'Como recebeu?' : 'Como pagou?'} need={need(!method)}>
+              <Field label={kind === 'income' ? 'Como recebeu?' : 'Como pagou?'}>
                 <div className="chips">{methods.map((m) => <button type="button" key={m} className={`chip ${method === m ? 'on' : ''}`} onClick={() => setMethod(m)}>{m}</button>)}</div>
               </Field>
             )}
-            <Field label={kind === 'refund' ? 'Categoria do gasto devolvido' : 'Categoria'} need={need(!category)}>
+            <Field label={kind === 'refund' ? 'Categoria do gasto devolvido' : 'Categoria'} hint={!category ? 'Sem escolher, fica em Outros.' : undefined}>
               <div className="chips">
                 {cats.map((c) => <button type="button" key={c} className={`chip ${category === c ? 'on' : ''}`} onClick={() => setCategory(c)}><Ico name={catIcon(c)} size={16} /> {c}</button>)}
               </div>
             </Field>
-            <Field label={kind === 'income' ? 'Quem mandou?' : kind === 'refund' ? 'Quem devolveu?' : 'Onde / para quem?'} need={need(!who.trim())}
-              hint={who === UNKNOWN ? 'Fica salvo e aparece em Pendências para você completar depois.' : undefined}>
+            <Field label={kind === 'income' ? 'Quem mandou?' : kind === 'refund' ? 'Quem devolveu?' : 'Onde / para quem?'} hint={who === UNKNOWN || !who.trim() ? 'Pode deixar vazio: fica como "Não sei" em Pendências para completar depois.' : undefined}>
               <input placeholder={kind === 'income' ? 'Ex.: Empresa X, cliente João, mãe' : 'Ex.: iFood, Posto Shell, João'} value={who === UNKNOWN ? '' : who} onChange={(x) => setWho(x.target.value)} />
               <div className="chips">
                 {recent.map((c) => <button type="button" key={c} className={`chip ${who === c ? 'on' : ''}`} onClick={() => setWho(c)}>{c}</button>)}
@@ -214,7 +215,7 @@ export function TxForm({ rows, accounts, cards, init = 'expense', edit, presetCa
           </>
         )}
 
-        {!inv && <Field label="Quando?" need={need(has('dia') || has('turno'))} hint={cardExpense ? 'No cartão de crédito dá para escolher um dia futuro: vale só para aquela fatura, com uma parcela.' : undefined}>
+        {!inv && <Field label="Quando?" need={need(has('dia'))} hint={cardExpense ? 'No cartão de crédito dá para escolher um dia futuro: vale só para aquela fatura, com uma parcela.' : day > today ? 'Agendado: só mexe no saldo da conta nesse dia.' : whenSel !== 'agora' && !period && !time ? 'Turno é opcional.' : undefined}>
           <div className="chips">
             {(['agora', 'hoje', 'ontem', 'anteontem', 'outro'] as WhenSel[]).filter((w) => w !== 'agora' || !e).map((w) => (
               <button type="button" key={w} className={`chip ${whenSel === w ? 'on' : ''}`} onClick={() => { setWhenSel(w); setDupOk(false) }}>
@@ -222,7 +223,7 @@ export function TxForm({ rows, accounts, cards, init = 'expense', edit, presetCa
               </button>
             ))}
           </div>
-          {whenSel === 'outro' && <input type="date" value={otherDay} max={cardExpense ? undefined : today} onChange={(x) => { setOtherDay(x.target.value); setDupOk(false) }} />}
+          {whenSel === 'outro' && <input type="date" value={otherDay} onChange={(x) => { setOtherDay(x.target.value); setDupOk(false) }} />}
           {whenSel !== 'agora' && !(future && day > today) && (
             <>
               <div className="chips periods">
