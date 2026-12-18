@@ -472,3 +472,13 @@ label.need { color: var(--neg); }
 .inv-table td { text-align: right; padding: 7px 4px; border-bottom: 1px solid var(--line); }
 .inv-table th:first-child, .inv-table td:first-child { text-align: left; }
 .inv-table tr.fut td { color: var(--muted); }
+
+.inv-ctrls { display: flex; flex-wrap: wrap; gap: 6px; }
+.seg.mini.icons button { display: inline-flex; align-items: center; gap: 5px; }
+.inv-svg .line polyline { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.inv-svg .line polyline.fut { stroke-dasharray: 4 4; opacity: .55; }
+.inv-svg .line.total polyline { stroke-width: 2.5; }
+.inv-svg .line circle { stroke: var(--surface); stroke-width: 2; }
+.inv-svg .line circle.fut { opacity: .55; }
+.sw.fut.linhas { height: 0; background: none; border-top: 2px dashed var(--muted); border-radius: 0; opacity: .7; }
+.sw.total { height: 0; border-top: 2.5px solid var(--text); border-radius: 0; }

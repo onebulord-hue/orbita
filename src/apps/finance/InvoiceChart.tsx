@@ -29,6 +29,8 @@ export function InvoiceChart({ rows, cards }: { rows: Row[]; cards: Card[] }) {
   const [range, setRange] = useState<6 | 12>(6)
   const [pick, setPick] = useState<string>(now)
   const [list, setList] = useState(false)
+  const [mode, setMode] = useState<'barras' | 'linhas'>(() => (localStorage.getItem('orb-inv-mode') as 'linhas') || 'barras')
+  const chooseMode = (m: 'barras' | 'linhas') => { setMode(m); localStorage.setItem('orb-inv-mode', m) }
   // o gráfico acompanha a largura do cartão (texto fica do mesmo tamanho no celular e no iPad)
   const box = useRef<HTMLDivElement>(null)
   const [W, setW] = useState(340)
@@ -59,6 +61,7 @@ export function InvoiceChart({ rows, cards }: { rows: Row[]; cards: Card[] }) {
   const withValue = past.filter((k) => total(k) > 0)
   const avg = withValue.length ? r2(withValue.reduce((s, k) => s + total(k), 0) / withValue.length) : 0
   const top = [...months.filter((k) => k <= now)].sort((a, b) => total(b) - total(a))[0]
+  // nas linhas cada cartão é uma linha própria; o total aparece como mais uma linha quando são vários
   const max = niceMax(Math.max(...months.map(total), avg))
 
   // geometria (viewBox; a largura acompanha a tela)
@@ -80,9 +83,15 @@ export function InvoiceChart({ rows, cards }: { rows: Row[]; cards: Card[] }) {
           <h4>Faturas mês a mês</h4>
           <span className="muted small">pelo mês em que a fatura vence</span>
         </div>
-        <div className="seg mini">
-          <button className={range === 6 ? 'on' : ''} onClick={() => setRange(6)}>6 meses</button>
-          <button className={range === 12 ? 'on' : ''} onClick={() => setRange(12)}>12 meses</button>
+        <div className="inv-ctrls">
+          <div className="seg mini icons" aria-label="Tipo de gráfico">
+            <button className={mode === 'barras' ? 'on' : ''} onClick={() => chooseMode('barras')} title="Barras"><Ico name="bars" size={16} /> Barras</button>
+            <button className={mode === 'linhas' ? 'on' : ''} onClick={() => chooseMode('linhas')} title="Linhas"><Ico name="lines" size={16} /> Linhas</button>
+          </div>
+          <div className="seg mini">
+            <button className={range === 6 ? 'on' : ''} onClick={() => setRange(6)}>6 meses</button>
+            <button className={range === 12 ? 'on' : ''} onClick={() => setRange(12)}>12 meses</button>
+          </div>
         </div>
       </div>
 
@@ -121,7 +130,7 @@ export function InvoiceChart({ rows, cards }: { rows: Row[]; cards: Card[] }) {
           return (
             <g key={k} className={`bar ${fut ? 'fut' : ''} ${k === pk ? 'sel' : ''}`} onClick={() => setPick(k)} onMouseEnter={() => setPick(k)}>
               <rect x={cx - slot / 2} y={T} width={slot} height={plotH + B} className="hit" />
-              {segs.map((s, j) => {
+              {mode === 'barras' && segs.map((s, j) => {
                 const y0 = y(acc), y1 = y(acc + s.v)
                 acc += s.v
                 const last = j === segs.length - 1
@@ -134,10 +143,29 @@ export function InvoiceChart({ rows, cards }: { rows: Row[]; cards: Card[] }) {
             </g>
           )
         })}
+        {mode === 'linhas' && (() => {
+          const xs = months.map((_, i) => L + slot * i + slot / 2)
+          const series = [
+            ...shown.map((c) => ({ id: c.id, color: colorOf(c as unknown as Entry), v: (k: string) => val(c.id, k), total: false })),
+            ...(shown.length > 1 ? [{ id: 'total', color: 'var(--text)', v: total, total: true }] : []),
+          ]
+          const nowIdx = months.indexOf(now)
+          const pts = (f: (k: string) => number, from: number, to: number) => months.slice(from, to + 1).map((k, j) => `${xs[from + j]},${y(f(k))}`).join(' ')
+          return series.map((s) => (
+            <g key={s.id} className={`line ${s.total ? 'total' : ''}`} pointerEvents="none">
+              <polyline points={pts(s.v, 0, nowIdx)} stroke={s.color} />
+              <polyline points={pts(s.v, nowIdx, months.length - 1)} stroke={s.color} className="fut" />
+              {months.map((k, i) => (
+                <circle key={k} cx={xs[i]} cy={y(s.v(k))} r={k === pk ? 5.5 : 4} fill={s.color} className={k > now ? 'fut' : ''} />
+              ))}
+            </g>
+          ))
+        })()}
       </svg>
       </div>
       <div className="inv-key muted small">
-        <span><i className="sw fut" /> a vencer: parcelas já lançadas</span>
+        <span><i className={`sw fut ${mode}`} /> a vencer: parcelas já lançadas</span>
+        {mode === 'linhas' && shown.length > 1 && <span><i className="sw total" /> total dos cartões</span>}
         <span><i className="sw avg" /> média dos meses fechados</span>
       </div>
 

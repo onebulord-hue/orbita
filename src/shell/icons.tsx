@@ -5,12 +5,12 @@ import {
   Info, Landmark, Laptop, Layers, Lightbulb, Link2, LogOut, Music, Package, Pencil, Percent, Pill, Plus, Receipt, ReceiptText, Repeat2,
   Scale, Settings, ShieldCheck, ShoppingBag, ShoppingCart, Smartphone, Sparkles, Store, Tag, Target, TrendingDown, TrendingUp, Tv, Undo2,
   User, UserRound, Utensils, Wallet, Wifi, X, Zap, Minus, Search, SlidersHorizontal, ScrollText, ArrowDownWideNarrow,
-  Folder, FolderOpen, Upload, Download, Camera, ExternalLink, Paperclip, ShieldAlert, type LucideIcon,
+  Folder, FolderOpen, Upload, Download, Camera, ExternalLink, Paperclip, ShieldAlert, ChartColumn, ChartLine, type LucideIcon,
 } from 'lucide-react'
 
 const MAP: Record<string, LucideIcon> = {
   'alert': AlertTriangle, app: AppWindow, transfer: ArrowLeftRight, cash: Banknote, bell: Bell, bike: Bike, book: BookOpen, briefcase: Briefcase,
-  calendar: CalendarDays, car: Car, pie: ChartPie, check: Check, back: ChevronLeft, chevron: ChevronRight, help: CircleHelp, clock: Clock,
+  calendar: CalendarDays, car: Car, pie: ChartPie, bars: ChartColumn, lines: ChartLine, check: Check, back: ChevronLeft, chevron: ChevronRight, help: CircleHelp, clock: Clock,
   cloud: Cloud, card: CreditCard, droplet: Droplet, dumbbell: Dumbbell, file: FileText, flame: Flame, game: Gamepad2, gift: Gift,
   education: GraduationCap, health: HeartPulse, house: House, info: Info, bank: Landmark, laptop: Laptop, layers: Layers, bulb: Lightbulb,
   link: Link2, logout: LogOut, music: Music, package: Package, pencil: Pencil, percent: Percent, pill: Pill, plus: Plus, minus: Minus,
