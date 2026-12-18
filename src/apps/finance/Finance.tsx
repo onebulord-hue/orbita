@@ -15,6 +15,7 @@ import { Rules } from './Rules'
 import { TxForm } from './TxForm'
 import { TxRow } from './TxRow'
 import { Statement } from './Statement'
+import { InvoiceChart } from './InvoiceChart'
 import { SUBS_CFG } from '../Subscriptions'
 import { FIXED_CFG } from '../Fixed'
 
@@ -272,6 +273,7 @@ export default function Finance() {
       {tab === 'cartoes' && (
         <>
           {cards.length === 0 && <Empty icon="card" text="Cadastre seus cartões (Nubank, Inter, Santander…) com o dia de fechamento e vencimento para ver as faturas por mês." />}
+          {cards.length > 0 && <InvoiceChart rows={rows} cards={cards as unknown as Card[]} />}
           {cards.map((c) => <CardFace key={c.id} c={c} rows={rows} onClick={() => setCardView(c)} />)}
           <button className="btn primary block" onClick={() => setCardForm({ title: '', data: { bank: 'Nubank' } })}><Ico name="plus" size={18} stroke={2.2} /> Novo cartão</button>
           {allCards.length > cards.length && (
